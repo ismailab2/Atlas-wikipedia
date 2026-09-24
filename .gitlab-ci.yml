@@ -9,68 +9,66 @@ test_anna:
     - npm ci
     - npm test
 
-# Décommentez votre part dès que vous êtes prêt
+test_anya:
+  stage: test
+  image: node:24-alpine
+  script:
+    - cd docker-ci-hello/anya
+    - npm ci
+    - npm test
 
-# test_anya:
-#   stage: test
-#   image: node:24-alpine
-#   script:
-#     - cd docker-ci-hello/anya
-#     - npm ci
-#     - npm test
+test_clement:
+  stage: test
+  image: node:24-alpine
+  script:
+    - cd docker-ci-hello/clement
+    - npm ci
+    - npm test
 
-# test_clement:
-#   stage: test
-#   image: node:24-alpine
-#   script:
-#     - cd docker-ci-hello/clement
-#     - npm ci
-#     - npm test
+test_helio:
+  stage: test
+  image: node:24-alpine
+  script:
+    - cd docker-ci-hello/helio
+    - npm ci
+    - npm test
 
-# test_helio:
-#   stage: test
-#   image: node:24-alpine
-#   script:
-#     - cd docker-ci-hello/helio
-#     - npm ci
-#     - npm test
+test_olivier:
+  stage: test
+  image: node:24-alpine
+  script:
+    - cd docker-ci-hello/olivier
+    - npm ci
+    - npm test
 
-# test_olivier:
-#   stage: test
-#   image: node:24-alpine
-#   script:
-#     - cd docker-ci-hello/olivier
-#     - npm ci
-#     - npm test
+test_yi:
+  stage: test
+  image: node:24-alpine
+  script:
+    - cd docker-ci-hello/yi
+    - npm ci
+    - npm test
 
-# test_yi:
-#   stage: test
-#   image: node:24-alpine
-#   script:
-#     - cd docker-ci-hello/yi
-#     - npm ci
-#     - npm test
+test_younes:
+  stage: test
+  image: node:24-alpine
+  script:
+    - cd docker-ci-hello/younes
+    - npm ci
+    - npm test
 
-# test_younes:
-#   stage: test
-#   image: node:24-alpine
-#   script:
-#     - cd docker-ci-hello/younes
-#     - npm ci
-#     - npm test
+test_kousay:
+  stage: test
+  image: node:24-alpine
+  script:
+    - cd docker-ci-hello/kousay
+    - npm ci
+    - npm test
 
-# test_kousay:
-#   stage: test
-#   image: node:24-alpine
-#   script:
-#     - cd docker-ci-hello/kousay
-#     - npm ci
-#     - npm test
-
-# test_said:
-#   stage: test
-#   image: node:24-alpine
-#   script:
-#     - cd docker-ci-hello/said
-#     - npm ci
-#     - npm test
+test_said:
+  stage: test
+  image: node:24-alpine
+  script:
+    - cd docker-ci-hello/said
+    - npm ci
+    - npm test
