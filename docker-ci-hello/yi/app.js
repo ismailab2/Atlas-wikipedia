@@ -9,7 +9,6 @@ app.get("/", (req, res) => {
 });
 
 if (require.main === module) {
-
     app.listen(port, "0.0.0.0", () => {
         console.log(`Application started on port ${port}`);
     });
