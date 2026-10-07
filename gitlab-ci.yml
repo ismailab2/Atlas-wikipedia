@@ -1,0 +1,15 @@
+stages:
+  - test
+
+default:
+    tags:
+        - CREMI
+
+test_ismail:
+  stage: test
+  image: node:24-alpine
+  
+  script:
+    - cd docker-ci-hello/ismail
+    - npm ci
+    - npm test
