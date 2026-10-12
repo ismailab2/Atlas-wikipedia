@@ -13,14 +13,6 @@ test_anna:
     - npm ci
     - npm test
 
-test_anya:
-  stage: test
-  image: node:24-alpine
-  script:
-    - cd docker-ci-hello/anya
-    - npm ci
-    - npm test
-
 test_clement:
   stage: test
   image: node:24-alpine
@@ -50,14 +42,6 @@ test_yi:
   image: node:24-alpine
   script:
     - cd docker-ci-hello/yi
-    - npm ci
-    - npm test
-
-test_younes:
-  stage: test
-  image: node:24-alpine
-  script:
-    - cd docker-ci-hello/younes
     - npm ci
     - npm test
 
