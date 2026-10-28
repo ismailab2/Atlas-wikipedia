@@ -1,1 +1,14 @@
-node_modules
+# Secrets locaux (copier .env.example)
+.env
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# Node (anciens exercices)
+node_modules/
+
+# Archives et fichiers lourds (dumps Wikipédia)
+*.zip
+*.bz2
