@@ -17,7 +17,7 @@ docker compose up --build
 
 L'application répond sur http://localhost:8080 et le contrat d'API sur http://localhost:8080/swagger-ui.html.
 
-Pour développer depuis l'IDE, ne lancer que la base (`docker compose up db`) puis l'application depuis `atlas/` :
+Pour développer depuis l'IDE, ne lancer que la base (`docker compose up db`) puis l'application :
 
 ```bash
 ./mvnw spring-boot:run
@@ -35,6 +35,5 @@ Les tests démarrent leur propre PostgreSQL avec Testcontainers : Docker doit to
 
 | Dossier                                   | Contenu                          |
 | ----------------------------------------- | -------------------------------- |
-| `atlas/`                                  | Application Spring Boot          |
+| `src/`                                    | Application Spring Boot          |
 | `atlas/src/main/resources/db/migration/`  | Migrations Flyway (schéma)       |
-| `docs/`                                   | Documents de conception          |

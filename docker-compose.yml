@@ -13,7 +13,7 @@ services:
       retries: 10
 
   app:
-    build: ./atlas
+    build: .
     container_name: atlas-app
     depends_on:
       db:
