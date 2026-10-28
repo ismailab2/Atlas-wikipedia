@@ -13,7 +13,7 @@ import java.util.List;
 /**
  * Lecture des liens. L'écriture en masse passe par des lots SQL (ADR-07).
  */
-public interface LinkRepository extends JpaRepository<Link, LinkId> {
+public interface LinkRepository extends JpaRepository<Link, LinkId>, LinkBatchRepository {
 
 	/** Tous les liens sortants des articles donnés : de quoi reconstruire le graphe exploré. */
 	@Query("select l from Link l where l.id.sourcePageId in :sourcePageIds")
