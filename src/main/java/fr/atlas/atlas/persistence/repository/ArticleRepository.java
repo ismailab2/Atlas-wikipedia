@@ -8,11 +8,10 @@ import org.springframework.data.repository.query.Param;
 import java.util.List;
 import java.util.Optional;
 
-public interface ArticleRepository extends JpaRepository<Article, Long> {
+public interface ArticleRepository extends JpaRepository<Article, Long>, ArticleBatchRepository {
 
 	Optional<Article> findByTitle(String title);
 
-	/** Les articles cités par un article, triés par titre. */
 	@Query("""
 			select a from Article a
 			join Link l on l.id.targetPageId = a.pageId

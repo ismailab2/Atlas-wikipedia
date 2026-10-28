@@ -1,7 +1,8 @@
 # Atlas Wikipédia
 
 Explorer Wikipédia comme un graphe : chaque article est un nœud, chaque lien un arc.
-La conception (étude de l'API, architecture, base, contrat d'API, stack) est dans [docs/sprint0.md](docs/sprint0.md).
+L'application cherche un article, affiche les articles vers lesquels il pointe, permet d'explorer
+un nœud pour agrandir le graphe, et calcule des plus courts chemins et des communautés.
 
 ## Prérequis
 
@@ -23,6 +24,9 @@ Pour développer depuis l'IDE, ne lancer que la base (`docker compose up db`) pu
 ./mvnw spring-boot:run
 ```
 
+Hors Docker, l'application se connecte avec l'utilisateur `atlas` et le mot de passe `atlas`. Si le mot de passe
+choisi dans `.env` est différent, le passer à l'application avec la variable `DB_PASSWORD`.
+
 ## Tests
 
 ```bash
@@ -33,7 +37,16 @@ Les tests démarrent leur propre PostgreSQL avec Testcontainers : Docker doit to
 
 ## Organisation
 
-| Dossier                                   | Contenu                          |
-| ----------------------------------------- | -------------------------------- |
-| `src/`                                    | Application Spring Boot          |
-| `atlas/src/main/resources/db/migration/`  | Migrations Flyway (schéma)       |
+| Dossier                              | Contenu                                        |
+| ------------------------------------ | ---------------------------------------------- |
+| `src/main/java/fr/atlas/atlas/`      | Application Spring Boot                        |
+| `src/main/resources/db/migration/`   | Migrations Flyway (schéma)                     |
+| `src/test/`                          | Tests (JUnit, Testcontainers)                  |
+| `team/`                              | Présentation des membres de l'équipe           |
+| `docker-ci-hello/`                   | Exercices de prise en main Docker et CI        |
+
+## Workflow Git
+
+- Une branche par story, créée depuis `develop` : `feature/USxx-description`
+- Merge Request vers `develop`, relue et fusionnée par un autre membre
+- `develop` est fusionnée dans `main` en fin de sprint
