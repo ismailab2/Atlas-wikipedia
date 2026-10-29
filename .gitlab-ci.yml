@@ -1,0 +1,43 @@
+# Pipeline Atlas Wikipédia : compilation et tests à chaque Merge Request et sur develop / main.
+
+default:
+  tags:
+    - CREMI
+
+# Un seul pipeline par push : celui de la Merge Request s'il y en a une, sinon celui de la branche.
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+      when: never
+    - if: $CI_COMMIT_BRANCH
+
+stages:
+  - test
+
+variables:
+
+  MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository"
+  ATLAS_TESTCONTAINERS_ENABLED: "false"
+  DB_URL: "jdbc:postgresql://postgres:5432/$POSTGRES_DB"
+  DB_USER: "$POSTGRES_USER"
+  DB_PASSWORD: "$POSTGRES_PASSWORD"
+
+verify:
+  stage: test
+  image: maven:3.9-eclipse-temurin-25
+  services:
+    - name: postgres:16
+      alias: postgres
+  cache:
+    key:
+      files:
+        - pom.xml
+    paths:
+      - .m2/repository
+  script:
+    - mvn -B verify
+  artifacts:
+    when: always
+    reports:
+      junit: target/surefire-reports/TEST-*.xml
