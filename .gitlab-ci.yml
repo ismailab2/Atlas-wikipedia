@@ -19,8 +19,6 @@ variables:
 
   MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository"
   ATLAS_TESTCONTAINERS_ENABLED: "false"
-  # Affiche les logs du service PostgreSQL dans le log du job (diagnostic)
-  CI_DEBUG_SERVICES: "true"
   # ATLAS_DB_NAME, ATLAS_DB_USER et ATLAS_DB_PASSWORD sont définis dans GitLab (Settings > CI/CD > Variables).
   # L'application les lit via DB_URL, DB_USER et DB_PASSWORD, comme dans docker-compose.yml.
   DB_URL: "jdbc:postgresql://atlas-db:5432/$ATLAS_DB_NAME"
@@ -47,11 +45,7 @@ verify:
     paths:
       - .m2/repository
   before_script:
-    # Diagnostic : variables reçues (sans afficher le mot de passe) et disponibilité de PostgreSQL
-    - |
-      echo "ATLAS_DB_NAME=${ATLAS_DB_NAME:-<VIDE>} | ATLAS_DB_USER=${ATLAS_DB_USER:-<VIDE>} | mot de passe $([ -n "$ATLAS_DB_PASSWORD" ] && echo défini || echo '<VIDE>')"
-    - |
-      getent hosts atlas-db || echo "Le nom atlas-db est introuvable, le service n'a pas démarré"
+    # Attend que PostgreSQL accepte les connexions (60 s au maximum) avant de lancer les tests
     - |
       bash -c 'for i in $(seq 1 30); do (echo > /dev/tcp/atlas-db/5432) 2>/dev/null && echo "PostgreSQL prêt" && exit 0; sleep 2; done; echo "PostgreSQL ne répond pas sur atlas-db:5432"; exit 1'
   script:
