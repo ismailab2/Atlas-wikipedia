@@ -39,9 +39,12 @@ verify:
       - .m2/repository
   before_script:
     # Diagnostic : variables reçues (sans afficher le mot de passe) et disponibilité de PostgreSQL
-    - echo "POSTGRES_DB=${POSTGRES_DB:-<VIDE>} | POSTGRES_USER=${POSTGRES_USER:-<VIDE>} | mot de passe $([ -n "$POSTGRES_PASSWORD" ] && echo défini || echo '<VIDE>')"
-    - getent hosts postgres || echo "Le nom 'postgres' est introuvable : le service n'a pas démarré"
-    - bash -c 'for i in $(seq 1 30); do (echo > /dev/tcp/postgres/5432) 2>/dev/null && echo "PostgreSQL prêt" && exit 0; sleep 2; done; echo "PostgreSQL ne répond pas sur postgres:5432"; exit 1'
+    - |
+      echo "POSTGRES_DB=${POSTGRES_DB:-<VIDE>} | POSTGRES_USER=${POSTGRES_USER:-<VIDE>} | mot de passe $([ -n "$POSTGRES_PASSWORD" ] && echo défini || echo '<VIDE>')"
+    - |
+      getent hosts postgres || echo "Le nom postgres est introuvable, le service n'a pas démarré"
+    - |
+      bash -c 'for i in $(seq 1 30); do (echo > /dev/tcp/postgres/5432) 2>/dev/null && echo "PostgreSQL prêt" && exit 0; sleep 2; done; echo "PostgreSQL ne répond pas sur postgres:5432"; exit 1'
   script:
     - mvn -B verify
   artifacts:
