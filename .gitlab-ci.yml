@@ -32,6 +32,11 @@ verify:
     # Alias unique : « postgres » est résolu par le DNS de l'université vers son propre serveur
     - name: postgres:16
       alias: atlas-db
+      # Ce runner ne transmet pas les variables du projet aux services : on les passe explicitement
+      variables:
+        POSTGRES_DB: $POSTGRES_DB
+        POSTGRES_USER: $POSTGRES_USER
+        POSTGRES_PASSWORD: $POSTGRES_PASSWORD
   cache:
     key:
       files:
