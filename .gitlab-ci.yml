@@ -21,7 +21,7 @@ variables:
   ATLAS_TESTCONTAINERS_ENABLED: "false"
   # Affiche les logs du service PostgreSQL dans le log du job (diagnostic)
   CI_DEBUG_SERVICES: "true"
-  DB_URL: "jdbc:postgresql://postgres:5432/$POSTGRES_DB"
+  DB_URL: "jdbc:postgresql://atlas-db:5432/$POSTGRES_DB"
   DB_USER: "$POSTGRES_USER"
   DB_PASSWORD: "$POSTGRES_PASSWORD"
 
@@ -29,8 +29,9 @@ verify:
   stage: test
   image: maven:3.9-eclipse-temurin-25
   services:
+    # Alias unique : « postgres » est résolu par le DNS de l'université vers son propre serveur
     - name: postgres:16
-      alias: postgres
+      alias: atlas-db
   cache:
     key:
       files:
@@ -42,9 +43,9 @@ verify:
     - |
       echo "POSTGRES_DB=${POSTGRES_DB:-<VIDE>} | POSTGRES_USER=${POSTGRES_USER:-<VIDE>} | mot de passe $([ -n "$POSTGRES_PASSWORD" ] && echo défini || echo '<VIDE>')"
     - |
-      getent hosts postgres || echo "Le nom postgres est introuvable, le service n'a pas démarré"
+      getent hosts atlas-db || echo "Le nom atlas-db est introuvable, le service n'a pas démarré"
     - |
-      bash -c 'for i in $(seq 1 30); do (echo > /dev/tcp/postgres/5432) 2>/dev/null && echo "PostgreSQL prêt" && exit 0; sleep 2; done; echo "PostgreSQL ne répond pas sur postgres:5432"; exit 1'
+      bash -c 'for i in $(seq 1 30); do (echo > /dev/tcp/atlas-db/5432) 2>/dev/null && echo "PostgreSQL prêt" && exit 0; sleep 2; done; echo "PostgreSQL ne répond pas sur atlas-db:5432"; exit 1'
   script:
     - mvn -B verify
   artifacts:
