@@ -21,9 +21,11 @@ variables:
   ATLAS_TESTCONTAINERS_ENABLED: "false"
   # Affiche les logs du service PostgreSQL dans le log du job (diagnostic)
   CI_DEBUG_SERVICES: "true"
-  DB_URL: "jdbc:postgresql://atlas-db:5432/$POSTGRES_DB"
-  DB_USER: "$POSTGRES_USER"
-  DB_PASSWORD: "$POSTGRES_PASSWORD"
+  # ATLAS_DB_NAME, ATLAS_DB_USER et ATLAS_DB_PASSWORD sont définis dans GitLab (Settings > CI/CD > Variables).
+  # L'application les lit via DB_URL, DB_USER et DB_PASSWORD, comme dans docker-compose.yml.
+  DB_URL: "jdbc:postgresql://atlas-db:5432/$ATLAS_DB_NAME"
+  DB_USER: "$ATLAS_DB_USER"
+  DB_PASSWORD: "$ATLAS_DB_PASSWORD"
 
 verify:
   stage: test
@@ -32,11 +34,12 @@ verify:
     # Alias unique : « postgres » est résolu par le DNS de l'université vers son propre serveur
     - name: postgres:16
       alias: atlas-db
-      # Ce runner ne transmet pas les variables du projet aux services : on les passe explicitement
+      # Ce runner ne transmet pas les variables du projet aux services : on les passe explicitement.
+      # Les noms doivent être différents (POSTGRES_USER: $POSTGRES_USER n'est pas remplacé par sa valeur).
       variables:
-        POSTGRES_DB: $POSTGRES_DB
-        POSTGRES_USER: $POSTGRES_USER
-        POSTGRES_PASSWORD: $POSTGRES_PASSWORD
+        POSTGRES_DB: $ATLAS_DB_NAME
+        POSTGRES_USER: $ATLAS_DB_USER
+        POSTGRES_PASSWORD: $ATLAS_DB_PASSWORD
   cache:
     key:
       files:
@@ -46,7 +49,7 @@ verify:
   before_script:
     # Diagnostic : variables reçues (sans afficher le mot de passe) et disponibilité de PostgreSQL
     - |
-      echo "POSTGRES_DB=${POSTGRES_DB:-<VIDE>} | POSTGRES_USER=${POSTGRES_USER:-<VIDE>} | mot de passe $([ -n "$POSTGRES_PASSWORD" ] && echo défini || echo '<VIDE>')"
+      echo "ATLAS_DB_NAME=${ATLAS_DB_NAME:-<VIDE>} | ATLAS_DB_USER=${ATLAS_DB_USER:-<VIDE>} | mot de passe $([ -n "$ATLAS_DB_PASSWORD" ] && echo défini || echo '<VIDE>')"
     - |
       getent hosts atlas-db || echo "Le nom atlas-db est introuvable, le service n'a pas démarré"
     - |
