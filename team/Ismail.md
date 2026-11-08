@@ -29,6 +29,7 @@
     - VScode
     - Meaven 
     - Git
+    - Docker
 
 ### autres: 
 
