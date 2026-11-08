@@ -29,14 +29,6 @@ test_helio:
     - npm ci
     - npm test
 
-test_olivier:
-  stage: test
-  image: node:24-alpine
-  script:
-    - cd docker-ci-hello/olivier
-    - npm ci
-    - npm test
-
 test_yi:
   stage: test
   image: node:24-alpine
