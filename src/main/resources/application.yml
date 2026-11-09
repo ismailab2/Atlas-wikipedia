@@ -1,0 +1,9 @@
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/atlas}
+    username: ${DB_USER:atlas}
+    password: ${DB_PASSWORD:atlas}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false

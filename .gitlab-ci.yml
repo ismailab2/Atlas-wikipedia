@@ -1,39 +1,56 @@
+# Pipeline Atlas Wikipédia : compilation et tests à chaque Merge Request et sur develop / main.
+
 default:
-    tags:
-        - CREMI
+  tags:
+    - CREMI
+
+# Un seul pipeline par push : celui de la Merge Request s'il y en a une, sinon celui de la branche.
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+      when: never
+    - if: $CI_COMMIT_BRANCH
 
 stages:
   - test
 
-test_anna:
-  stage: test
-  image: node:24-alpine
-  script:
-    - cd docker-ci-hello/anna
-    - npm ci
-    - npm test
+variables:
 
-test_clement:
-  stage: test
-  image: node:24-alpine
-  script:
-    - cd docker-ci-hello/clement
-    - npm ci
-    - npm test
+  MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository"
+  ATLAS_TESTCONTAINERS_ENABLED: "false"
+  # ATLAS_DB_NAME, ATLAS_DB_USER et ATLAS_DB_PASSWORD sont définis dans GitLab (Settings > CI/CD > Variables).
+  # L'application les lit via DB_URL, DB_USER et DB_PASSWORD, comme dans docker-compose.yml.
+  DB_URL: "jdbc:postgresql://atlas-db:5432/$ATLAS_DB_NAME"
+  DB_USER: "$ATLAS_DB_USER"
+  DB_PASSWORD: "$ATLAS_DB_PASSWORD"
 
-test_helio:
+verify:
   stage: test
-  image: node:24-alpine
+  image: maven:3.9-eclipse-temurin-25
+  services:
+    # Alias unique : « postgres » est résolu par le DNS de l'université vers son propre serveur
+    - name: postgres:16
+      alias: atlas-db
+      # Ce runner ne transmet pas les variables du projet aux services : on les passe explicitement.
+      # Les noms doivent être différents (POSTGRES_USER: $POSTGRES_USER n'est pas remplacé par sa valeur).
+      variables:
+        POSTGRES_DB: $ATLAS_DB_NAME
+        POSTGRES_USER: $ATLAS_DB_USER
+        POSTGRES_PASSWORD: $ATLAS_DB_PASSWORD
+  cache:
+    key:
+      files:
+        - pom.xml
+    paths:
+      - .m2/repository
+  before_script:
+    # Attend que PostgreSQL accepte les connexions (60 s au maximum) avant de lancer les tests
+    - |
+      bash -c 'for i in $(seq 1 30); do (echo > /dev/tcp/atlas-db/5432) 2>/dev/null && echo "PostgreSQL prêt" && exit 0; sleep 2; done; echo "PostgreSQL ne répond pas sur atlas-db:5432"; exit 1'
   script:
-    - cd docker-ci-hello/helio
-    - npm ci
-    - npm test
-
-test_yi:
-  stage: test
-  image: node:24-alpine
-  script:
-    - cd docker-ci-hello/yi
-    - npm ci
-    - npm test
-    
+    - mvn -B verify
+  artifacts:
+    when: always
+    reports:
+      junit: target/surefire-reports/TEST-*.xml

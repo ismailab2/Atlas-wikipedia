@@ -1,0 +1,7 @@
+target/
+.idea/
+*.iml
+.git/
+.env
+team/
+docker-ci-hello/

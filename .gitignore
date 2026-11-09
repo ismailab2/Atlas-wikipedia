@@ -1,1 +1,25 @@
-node_modules
+# Secrets locaux (copier .env.example)
+.env
+
+# Build Maven
+target/
+.mvn/wrapper/maven-wrapper.jar
+HELP.md
+
+# IDE
+.idea/
+.vscode/
+*.iml
+*.iws
+*.ipr
+.classpath
+.project
+.settings/
+.factorypath
+
+# Node (anciens exercices)
+node_modules/
+
+# Archives et fichiers lourds (dumps Wikipédia)
+*.zip
+*.bz2
