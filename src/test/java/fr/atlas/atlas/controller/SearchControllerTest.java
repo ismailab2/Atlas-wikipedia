@@ -28,7 +28,7 @@ class SearchControllerTest {
 	@Test
 	void renvoieLesSuggestionsAvecUneLimiteDe10ParDefaut() throws Exception {
 		given(searchService.search("mercure", 10)).willReturn(new SearchResponse(List.of(
-				new SearchResult(4916, "Mercure (planète)", "première planète du système solaire", null))));
+				new SearchResult(4916, "Mercure (planète)", "première planète du système solaire", null,false))));
 
 		mvc.perform(get("/api/search").param("q", "mercure"))
 				.andExpect(status().isOk())

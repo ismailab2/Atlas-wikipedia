@@ -22,23 +22,27 @@ public class WikipediaClient {
     }
 
     public ResponseEntity<String> get(String uri) {
-        try {
-            return restClient.get()
-                    .uri(uri)
-                    .exchange((request, response) -> {
-                        String body = StreamUtils.copyToString(
-                                response.getBody(),
-                                StandardCharsets.UTF_8
-                        );
+		return get(uri, new Object[0]);
+	}
 
-                        return ResponseEntity
-                                .status(response.getStatusCode())
-                                .headers(response.getHeaders())
-                                .body(body);
-                    });
+	public ResponseEntity<String> get(String uri, Object... uriVariables) {
+		try {
+			return restClient.get()
+					.uri(uri, uriVariables)
+					.exchange((request, response) -> {
+						String body = StreamUtils.copyToString(
+								response.getBody(),
+								StandardCharsets.UTF_8
+						);
 
-        } catch (ResourceAccessException exception) {
-            throw new WikipediaUnavailableException(exception);
-        }
-    }
+						return ResponseEntity
+								.status(response.getStatusCode())
+								.headers(response.getHeaders())
+								.body(body);
+					});
+
+		} catch (ResourceAccessException exception) {
+			throw new WikipediaUnavailableException(exception);
+		}
+	}
 }

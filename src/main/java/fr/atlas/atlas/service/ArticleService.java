@@ -8,7 +8,7 @@ import fr.atlas.atlas.dto.SummaryResponse;
  */
 public interface ArticleService {
 
-	/**
+	/**,
 	 * @throws fr.atlas.atlas.exception.ArticleNotFoundException si l'article n'existe pas
 	 * @throws fr.atlas.atlas.exception.DisambiguationPageException si c'est une page d'homonymie
 	 * @throws fr.atlas.atlas.exception.WikipediaUnavailableException si Wikipédia ne répond pas et que l'article
