@@ -60,6 +60,19 @@ public class WikipediaSearchService implements SearchService {
         try {
             JsonNode root = objectMapper.readTree(response.getBody());
 
+            // MediaWiki peut signaler une erreur même avec HTTP 200.
+            JsonNode error = root.path("error");
+
+            if (!error.isMissingNode() && !error.isNull()) {
+                String code = error.path("code").asText("unknown");
+
+                throw new WikipediaUnavailableException(
+                        new IllegalStateException(
+                                "Erreur MediaWiki : " + code
+                        )
+                );
+            }
+
             JsonNode pages = root.path("query").path("pages");
 
             List<SearchResult> results = new ArrayList<>();
@@ -67,13 +80,23 @@ public class WikipediaSearchService implements SearchService {
             if (pages.isObject()) {
                 pages.elements().forEachRemaining(article -> {
 
-                    // Une page inexistante est signalée par "missing".
-                    if (article.has("missing")) {
+                    // Ignorer les pages inexistantes ou invalides.
+                    if (article.has("missing") || article.has("invalid")) {
                         return;
                     }
 
-                    long pageId = article.path("pageid").asLong();
+                    long pageId = article.path("pageid").asLong(0);
+
+                    // Un pageid doit être strictement positif.
+                    if (pageId <= 0) {
+                        return;
+                    }
+
                     String title = article.path("title").asText();
+
+                    if (title.isBlank()) {
+                        return;
+                    }
 
                     boolean disambiguation = article
                             .path("pageprops")
@@ -89,10 +112,9 @@ public class WikipediaSearchService implements SearchService {
                 });
             }
 
-            return new SearchResponse(results.stream()
-                .limit(limit)
-                .toList()
-);
+            return new SearchResponse(
+                    results.stream().limit(limit).toList()
+            );
 
         } catch (JsonProcessingException exception) {
             throw new IllegalStateException(
