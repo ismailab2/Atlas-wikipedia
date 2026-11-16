@@ -17,7 +17,7 @@ public class WikipediaArticleService implements ArticleService {
     private final ObjectMapper objectMapper;
     private final ArticleRepository articleRepository;
     private final LinkRepository linkRepository;
-    private final ArticleBatchRepository articleBatchRepository;
+    private final ArticleRepository articleBatchRepository;
     private final LinkBatchRepository linkBatchRepository;
 
     public WikipediaArticleService(
@@ -25,7 +25,7 @@ public class WikipediaArticleService implements ArticleService {
             ObjectMapper objectMapper,
             ArticleRepository articleRepository,
             LinkRepository linkRepository,
-            ArticleBatchRepository articleBatchRepository,
+            ArticleRepository articleBatchRepository,
             LinkBatchRepository linkBatchRepository
     ) {
         this.wikipediaClient = wikipediaClient;
