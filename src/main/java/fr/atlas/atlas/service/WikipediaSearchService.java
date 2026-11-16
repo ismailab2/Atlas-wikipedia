@@ -89,7 +89,10 @@ public class WikipediaSearchService implements SearchService {
                 });
             }
 
-            return new SearchResponse(results);
+            return new SearchResponse(results.stream()
+                .limit(limit)
+                .toList()
+);
 
         } catch (JsonProcessingException exception) {
             throw new IllegalStateException(

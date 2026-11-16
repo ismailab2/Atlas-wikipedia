@@ -7,7 +7,6 @@ import org.springframework.context.annotation.Import;
 @SpringBootTest
 @Import(TestcontainersConfiguration.class)
 class AtlasApplicationTests {
-
 	@Test
 	void contextLoads() {
 	}
