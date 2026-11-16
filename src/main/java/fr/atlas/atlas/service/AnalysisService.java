@@ -14,7 +14,6 @@ public interface AnalysisService {
 	 * @throws fr.atlas.atlas.exception.InvalidRequestException si le départ ou l'arrivée est absent du graphe
 	 */
 	PathResponse shortestPath(PathRequest request);
-
 	CommunitiesResponse communities(CommunitiesRequest request);
 
 }
