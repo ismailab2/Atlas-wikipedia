@@ -7,3 +7,9 @@ spring:
     hibernate:
       ddl-auto: validate
     open-in-view: false
+atlas:
+  wikipedia:
+    base-url: ${WIKIPEDIA_BASE_URL:https://fr.wikipedia.org/w/api.php}
+    connect-timeout: ${WIKIPEDIA_CONNECT_TIMEOUT:3s}
+    read-timeout: ${WIKIPEDIA_READ_TIMEOUT:10s}
+    user-agent: ${WIKIPEDIA_USER_AGENT:Atlas/0.0.1}

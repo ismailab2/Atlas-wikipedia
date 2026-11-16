@@ -1,31 +1,48 @@
+
 package fr.atlas.atlas.client;
 
-import java.util.List;
-import java.util.Optional;
+import fr.atlas.atlas.exception.WikipediaUnavailableException;
 
-/**
- * Seul composant qui appelle l'API Wikipédia en français (ADR-02).
- * Toutes les méthodes lèvent {@link fr.atlas.atlas.exception.WikipediaUnavailableException} si Wikipédia ne
- * répond pas après les nouveaux essais. Un article inexistant n'est pas une erreur : résultat vide.
- */
-public interface WikipediaClient {
+import java.nio.charset.StandardCharsets;
 
-	/** Suggestions pendant la saisie ({@code search/title}). Liste vide si rien ne correspond. */
-	List<WikiSearchHit> search(String query, int limit);
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.http.ResponseEntity;
+import org.springframework.stereotype.Component;
+import org.springframework.util.StreamUtils;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClient;
 
-	/** Vérifie un article à partir d'un titre ; les redirections sont suivies. Vide si l'article n'existe pas. */
-	Optional<WikiPage> findByTitle(String title);
+@Component
+public class WikipediaClient {
 
-	/** Vérifie un article à partir de son identifiant. Vide si l'article n'existe pas. */
-	Optional<WikiPage> findByPageId(long pageId);
+    private final RestClient restClient;
 
-	/**
-	 * Tous les articles cités par un article ({@code generator=links}, en suivant les blocs {@code continue}).
-	 * Les liens rouges sont ignorés ; les redirections sont résolues, sans doublon.
-	 */
-	List<WikiPage> fetchLinks(long pageId);
+    public WikipediaClient(@Qualifier("wikipediaRestClient") RestClient restClient) {
+        this.restClient = restClient;
+    }
 
-	/** Le résumé d'un article à partir de son titre. Vide si l'article n'existe pas. */
-	Optional<WikiSummary> fetchSummary(String title);
+    public ResponseEntity<String> get(String uri) {
+		return get(uri, new Object[0]);
+	}
 
+	public ResponseEntity<String> get(String uri, Object... uriVariables) {
+		try {
+			return restClient.get()
+					.uri(uri, uriVariables)
+					.exchange((request, response) -> {
+						String body = StreamUtils.copyToString(
+								response.getBody(),
+								StandardCharsets.UTF_8
+						);
+
+						return ResponseEntity
+								.status(response.getStatusCode())
+								.headers(response.getHeaders())
+								.body(body);
+					});
+
+		} catch (ResourceAccessException exception) {
+			throw new WikipediaUnavailableException(exception);
+		}
+	}
 }

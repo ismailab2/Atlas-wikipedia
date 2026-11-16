@@ -1,5 +1,6 @@
 # Secrets locaux (copier .env.example)
 .env
+/Cours.md
 
 # Build Maven
 target/

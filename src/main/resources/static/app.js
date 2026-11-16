@@ -232,7 +232,7 @@ input.addEventListener('input', () => {
 		suggestions.hidden = true;
 		return;
 	}
-	searchTimer = setTimeout(() => search(query), 250);
+	searchTimer = setTimeout(() => search(query), 600);
 });
 
 async function search(query) {
