@@ -7,6 +7,8 @@ import java.time.Duration;
 public class WikipediaProperties {
 
     private String baseUrl;
+    /** API REST de Wikipédia (résumés : page/summary). */
+    private String restBaseUrl;
     private Duration connectTimeout;
     private Duration readTimeout;
     private String userAgent;
@@ -17,6 +19,14 @@ public class WikipediaProperties {
 
     public void setBaseUrl(String baseUrl) {
         this.baseUrl = baseUrl;
+    }
+
+    public String getRestBaseUrl() {
+        return restBaseUrl;
+    }
+
+    public void setRestBaseUrl(String restBaseUrl) {
+        this.restBaseUrl = restBaseUrl;
     }
 
     public Duration getConnectTimeout() {
