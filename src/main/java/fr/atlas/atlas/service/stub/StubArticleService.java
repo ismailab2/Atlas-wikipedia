@@ -7,17 +7,24 @@ import fr.atlas.atlas.dto.SummaryResponse;
 import fr.atlas.atlas.exception.ArticleNotFoundException;
 import fr.atlas.atlas.exception.DisambiguationPageException;
 import fr.atlas.atlas.service.ArticleService;
+import fr.atlas.atlas.service.ArticleSummaryService;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.util.List;
 
 /**
- * Service simulé : renvoie le graphe fictif, avec les mêmes erreurs que le vrai service (article inconnu, page
- * d'homonymie). À supprimer quand la vraie implémentation arrive (Sprint 2).
+ * Service en partie simulé : les liens viennent encore du graphe fictif (en attendant US-16 et US-17), le résumé
+ * vient déjà de Wikipédia (US-18). À supprimer quand le vrai service des liens arrive.
  */
 @Service
 public class StubArticleService implements ArticleService {
+
+	private final ArticleSummaryService summaryService;
+
+	public StubArticleService(ArticleSummaryService summaryService) {
+		this.summaryService = summaryService;
+	}
 
 	@Override
 	public LinksResponse getLinks(long pageId) {
@@ -33,11 +40,7 @@ public class StubArticleService implements ArticleService {
 
 	@Override
 	public SummaryResponse getSummary(long pageId) {
-		LinkDto article = find(pageId);
-		return new SummaryResponse(pageId, article.title(), "description fictive",
-				"Résumé fictif de l'article « " + article.title() + " ».", null,
-				"https://fr.wikipedia.org/wiki/" + article.title().replace(' ', '_'), article.disambiguation(),
-				true);
+		return summaryService.getSummary(pageId);
 	}
 
 	private static LinkDto find(long pageId) {

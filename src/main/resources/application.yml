@@ -10,6 +10,7 @@ spring:
 atlas:
   wikipedia:
     base-url: ${WIKIPEDIA_BASE_URL:https://fr.wikipedia.org/w/api.php}
+    rest-base-url: ${WIKIPEDIA_REST_BASE_URL:https://fr.wikipedia.org/api/rest_v1}
     connect-timeout: ${WIKIPEDIA_CONNECT_TIMEOUT:3s}
     read-timeout: ${WIKIPEDIA_READ_TIMEOUT:10s}
     user-agent: ${WIKIPEDIA_USER_AGENT:Atlas/0.0.1}

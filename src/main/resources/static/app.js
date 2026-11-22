@@ -177,7 +177,7 @@ async function openPanel(pageId) {
 		}
 		$('panel-title').textContent = summary.title;
 		$('panel-description').textContent = summary.description ?? '';
-		$('panel-extract').textContent = summary.extract ?? '';
+		$('panel-extract').textContent = summary.extract ?? 'Aucun résumé disponible pour cet article.';
 		$('panel-warning').hidden = !summary.disambiguation;
 		if (summary.thumbnailUrl) {
 			$('panel-image').src = summary.thumbnailUrl;
@@ -199,8 +199,11 @@ function setPanelVisible(visible) {
 		return;
 	}
 	$('panel').hidden = !visible;
-	cy.resize();
-	fitGraph();
+	// on attend que le navigateur ait placé le panneau avant de recadrer
+	requestAnimationFrame(() => {
+		cy.resize();
+		fitGraph();
+	});
 }
 
 function updateExploreButton(node) {
