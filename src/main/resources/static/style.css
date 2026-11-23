@@ -92,6 +92,8 @@ button:disabled {
 	margin: 0;
 	padding: 4px 0;
 	list-style: none;
+	max-height: min(320px, 50vh);
+	overflow-y: auto;
 	background: var(--surface);
 	border: 1px solid var(--border);
 	border-radius: 6px;
@@ -100,10 +102,14 @@ button:disabled {
 
 .suggestions li {
 	padding: 6px 12px;
+	overflow-wrap: anywhere;
 	cursor: pointer;
 }
 
-.suggestions li:hover,
+.suggestions li:hover {
+	background: var(--bg);
+}
+
 .suggestions li.active {
 	background: var(--accent-soft);
 }

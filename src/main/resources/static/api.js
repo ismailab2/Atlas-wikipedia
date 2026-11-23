@@ -31,7 +31,7 @@ function post(url, payload) {
 }
 
 export const api = {
-	search: (query, limit = 10) => request(`/api/search?q=${encodeURIComponent(query)}&limit=${limit}`),
+	search: (query, limit = 10) => request(`/api/search/suggestions?q=${encodeURIComponent(query)}&limit=${limit}`),
 	links: (pageId) => request(`/api/articles/${pageId}/links`),
 	summary: (pageId) => request(`/api/articles/${pageId}/summary`),
 	path: (from, to, explored) => post('/api/analysis/path', { from, to, explored }),

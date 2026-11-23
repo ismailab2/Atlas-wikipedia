@@ -35,6 +35,15 @@ choisi dans `.env` est différent, le passer à l'application avec la variable `
 
 Les tests démarrent leur propre PostgreSQL avec Testcontainers : Docker doit tourner, mais pas Docker Compose.
 
+Les tests JavaScript de la recherche utilisent Node.js 20 ou plus, sans dépendance à installer :
+
+```bash
+node --test src/test/js/search.test.cjs
+```
+
+Ils vérifient la sélection au clic/clavier, le délai de recherche et les réponses réseau périmées,
+avec un DOM et une API simulés. Ils ne remplacent pas la vérification du graphe dans le navigateur.
+
 ## Organisation
 
 | Dossier                              | Contenu                                        |
