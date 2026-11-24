@@ -3,6 +3,9 @@ package  fr.atlas.atlas.client;
 import fr.atlas.atlas.config.WikipediaProperties;
 import fr.atlas.atlas.config.WikipediaHttpConfiguration;
 import fr.atlas.atlas.exception.WikipediaUnavailableException;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
 
@@ -41,7 +44,10 @@ class WikipediaClientTest {
         properties.setUserAgent("Atlas/0.0.1");
 
         RestClient restClient = new WikipediaHttpConfiguration().wikipediaRestClient(properties);
-        wikipediaClient = new WikipediaClient(restClient);
+        ObjectMapper mapper = JsonMapper.builder()
+        .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+        .build();
+        wikipediaClient = new WikipediaClient(restClient, mapper);
     }
 
      @AfterEach
@@ -152,9 +158,11 @@ class WikipediaClientTest {
         RestClient timeoutRestClient =
                 new WikipediaHttpConfiguration()
                         .wikipediaRestClient(timeoutProperties);
-
+        ObjectMapper mapper = JsonMapper.builder()
+        .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+        .build();
         WikipediaClient timeoutClient =
-                new WikipediaClient(timeoutRestClient);
+                new WikipediaClient(timeoutRestClient, mapper);
 
         assertThrows(
                 WikipediaUnavailableException.class,
