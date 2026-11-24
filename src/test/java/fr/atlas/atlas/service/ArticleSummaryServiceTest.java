@@ -69,8 +69,7 @@ class ArticleSummaryServiceTest {
         properties.setConnectTimeout(Duration.ofSeconds(2));
         properties.setReadTimeout(Duration.ofSeconds(2));
         properties.setUserAgent("Atlas-test");
-
-        WikipediaClient client = new WikipediaClient(new WikipediaHttpConfiguration().wikipediaRestClient(properties));
+        WikipediaClient client = new WikipediaClient(new WikipediaHttpConfiguration().wikipediaRestClient(properties), new ObjectMapper());
         service = new ArticleSummaryService(client, new ObjectMapper(), verificationService, articleRepository,
                 properties);
     }

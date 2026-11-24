@@ -8,6 +8,8 @@ import fr.atlas.atlas.exception.ArticleNotFoundException;
 import fr.atlas.atlas.exception.DisambiguationPageException;
 import fr.atlas.atlas.service.ArticleService;
 import fr.atlas.atlas.service.ArticleSummaryService;
+
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -17,7 +19,7 @@ import java.util.List;
  * Service en partie simulé : les liens viennent encore du graphe fictif (en attendant US-16 et US-17), le résumé
  * vient déjà de Wikipédia (US-18). À supprimer quand le vrai service des liens arrive.
  */
-@Service
+@Profile("test")
 public class StubArticleService implements ArticleService {
 
 	private final ArticleSummaryService summaryService;

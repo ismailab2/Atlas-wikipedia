@@ -72,7 +72,7 @@ class ArticleVerificationServiceTest {
         properties.setReadTimeout(Duration.ofSeconds(2));
         properties.setUserAgent("Atlas-test");
 
-        WikipediaClient client = new WikipediaClient(new WikipediaHttpConfiguration().wikipediaRestClient(properties));
+        WikipediaClient client = new WikipediaClient(new WikipediaHttpConfiguration().wikipediaRestClient(properties), new ObjectMapper());
         service = new ArticleVerificationService(client, new ObjectMapper(), articleRepository, redirectRepository);
     }
 
