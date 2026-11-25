@@ -3,7 +3,7 @@ package  fr.atlas.atlas.client;
 import fr.atlas.atlas.config.WikipediaProperties;
 import fr.atlas.atlas.config.WikipediaHttpConfiguration;
 import fr.atlas.atlas.exception.WikipediaUnavailableException;
-
+import fr.atlas.atlas.client.WikipediaRetryService;
 import com.github.tomakehurst.wiremock.WireMockServer;
 
 import org.junit.jupiter.api.AfterEach;
@@ -78,7 +78,6 @@ class WikipediaClientTest {
 
     @Test
     void shouldReturnNotFoundResponseWithoutHidingHttpError() {
-
         String body = "{\"error\":\"Article not found\"}";
 
         wireMockServer.stubFor(
@@ -91,11 +90,11 @@ class WikipediaClientTest {
                         )
         );
 
-        ResponseEntity<String> response =
-                wikipediaClient.get("/w/api.php?action=missing");
+        ResponseEntity<String> response = wikipediaClient.get("/w/api.php?action=missing");
 
         assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
         assertEquals(body, response.getBody());
+        wireMockServer.verify(1, getRequestedFor(urlEqualTo("/w/api.php?action=missing")));
     }
 
     @Test
@@ -160,6 +159,72 @@ class WikipediaClientTest {
                 WikipediaUnavailableException.class,
                 () -> timeoutClient.get("/slow")
         );
+    }
+
+    @Test
+    void shouldRetryWhenWikipediaReturns503() {
+        String body = "{\"query\":\"Wikipedia\"}";
+
+        wireMockServer.stubFor(
+                get(urlEqualTo("/retry-503"))
+                        .inScenario("Wikipedia retry")
+                        .whenScenarioStateIs("Started")
+                        .willReturn(aResponse().withStatus(503))
+                        .willSetStateTo("Success")
+        );
+
+        wireMockServer.stubFor(
+                get(urlEqualTo("/retry-503"))
+                        .inScenario("Wikipedia retry")
+                        .whenScenarioStateIs("Success")
+                        .willReturn(
+                                aResponse()
+                                        .withStatus(200)
+                                        .withHeader("Content-Type", "application/json")
+                                        .withBody(body)
+                        )
+        );
+
+        ResponseEntity<String> response =
+                wikipediaClient.get("/retry-503");
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals(body, response.getBody());
+
+        wireMockServer.verify(
+                2,
+                getRequestedFor(urlEqualTo("/retry-503"))
+        );
+    }
+
+    @Test
+    void shouldRetryWhenWikipediaReturns429() {
+        String body = "{\"query\":\"Wikipedia\"}";
+
+        wireMockServer.stubFor(
+                get(urlEqualTo("/retry-429"))
+                        .inScenario("Wikipedia rate limit")
+                        .whenScenarioStateIs("Started")
+                        .willReturn(aResponse().withStatus(429))
+                        .willSetStateTo("Success")
+        );
+
+        wireMockServer.stubFor(
+                get(urlEqualTo("/retry-429"))
+                        .inScenario("Wikipedia rate limit")
+                        .whenScenarioStateIs("Success")
+                        .willReturn(
+                                aResponse()
+                                        .withStatus(200)
+                                        .withHeader("Content-Type", "application/json")
+                                        .withBody(body)
+                        )
+        );
+
+        ResponseEntity<String> response = wikipediaClient.get("/retry-429");
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals(body, response.getBody());
+        wireMockServer.verify(2, getRequestedFor(urlEqualTo("/retry-429")));
     }
 
 }

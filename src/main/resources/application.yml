@@ -14,3 +14,9 @@ atlas:
     connect-timeout: ${WIKIPEDIA_CONNECT_TIMEOUT:3s}
     read-timeout: ${WIKIPEDIA_READ_TIMEOUT:10s}
     user-agent: ${WIKIPEDIA_USER_AGENT:Atlas/0.0.1}
+
+    retry:
+      max-retries: ${WIKIPEDIA_MAX_RETRIES:3}
+      initial-delay: ${WIKIPEDIA_RETRY_INITIAL_DELAY:1s}
+      multiplier: ${WIKIPEDIA_RETRY_MULTIPLIER:2.0}
+      max-delay: ${WIKIPEDIA_RETRY_MAX_DELAY:10s}
