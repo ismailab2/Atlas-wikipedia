@@ -58,10 +58,9 @@ public class WikipediaClient {
             WikiLinksPayload payload = parse(response.getBody());
             if (payload.query() != null && payload.query().pages() != null) {
                 for (WikiLinksPayload.Page p : payload.query().pages()) {
-                    if (p.pageid() == null || Boolean.TRUE.equals(p.missing())) {
-                        continue;                            // lien rouge
+                    if(isArticle(p)){
+                       links.putIfAbsent(p.pageid(), toWikiPage(p));
                     }
-                    links.putIfAbsent(p.pageid(), toWikiPage(p));
                 }
             }
             next = payload.next() == null ? Map.of() : payload.next();
@@ -109,7 +108,7 @@ public class WikipediaClient {
             return Optional.empty();
         }
         return payload.query().pages().stream()
-                .filter(p -> p.pageid() != null && !Boolean.TRUE.equals(p.missing()))
+                .filter(WikipediaClient::isArticle)
                 .map(WikipediaClient::toWikiPage)
                 .findFirst();
     }
@@ -127,9 +126,14 @@ public class WikipediaClient {
         return new WikiPage(p.pageid(), p.title(), disambiguation);
     }
 
+    /** Un vrai article : existe, pas un lien rouge, espace de noms principal. */
+    private static boolean isArticle(WikiLinksPayload.Page p) {
+        return p.pageid() != null && !Boolean.TRUE.equals(p.missing()) && (p.ns() == null || p.ns() == 0);
+    }
+
     /** Forme du JSON brut (formatversion=2). Interne au client. */
     record WikiLinksPayload(@JsonProperty("continue") Map<String, String> next, Query query) {
         record Query(List<Page> pages) {}
-        record Page(Long pageid, String title, Boolean missing, Map<String, Object> pageprops) {}
+        record Page(Long pageid, Integer ns, String title, Boolean missing, Map<String, Object> pageprops) {}
     }
 }

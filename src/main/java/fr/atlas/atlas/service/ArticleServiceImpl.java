@@ -25,11 +25,12 @@ public class ArticleServiceImpl implements ArticleService {
 
     @Override
     public LinksResponse getLinks(long pageId) {
+        WikiPage source = wikipedia.findByPageId(pageId).orElseThrow(() -> new ArticleNotFoundException(pageId));
         List<LinkDto> links = wikipedia.fetchLinks(pageId).stream()
+                .filter(p -> p.pageId() != pageId)
                 .map(LinkDto::from)
                 .sorted(Comparator.comparing(LinkDto::title))   // même tri que findLinkTargets
                 .toList();
-        WikiPage source = wikipedia.findByPageId(pageId).orElseThrow(() -> new ArticleNotFoundException(pageId));
         ArticleRef article = new ArticleRef(source.pageId(), source.title());
         return new LinksResponse(article, links, links.size(), false, Instant.now());
     }
