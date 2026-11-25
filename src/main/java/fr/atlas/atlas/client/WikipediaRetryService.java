@@ -6,12 +6,13 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.ResourceAccessException;
 import fr.atlas.atlas.config.WikipediaProperties;
 import fr.atlas.atlas.exception.WikipediaTemporaryException;
+import org.springframework.beans.factory.annotation.Autowired;
 
 @Component
 public class WikipediaRetryService {
     private final WikipediaProperties properties;
     private final Sleeper sleeper;
-
+    @Autowired
     public WikipediaRetryService(WikipediaProperties properties) {
         this(properties, duration -> Thread.sleep(duration.toMillis()));
     }

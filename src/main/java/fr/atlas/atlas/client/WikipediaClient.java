@@ -39,7 +39,7 @@ public class WikipediaClient {
                             .uri(uri, uriVariables)
                             .exchange((request, response) -> {
                                 int statusCode = response.getStatusCode().value();
-                                if (statusCode == 429 || statusCode == 503) {
+                                if (statusCode == 429 || response.getStatusCode().is5xxServerError()) {
                                     throw new WikipediaTemporaryException(statusCode);
                                 }
                                 String body = StreamUtils.copyToString(response.getBody(), StandardCharsets.UTF_8);
