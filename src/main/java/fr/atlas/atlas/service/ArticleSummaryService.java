@@ -13,6 +13,7 @@ import fr.atlas.atlas.persistence.entity.Article;
 import fr.atlas.atlas.persistence.repository.ArticleRepository;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
+import org.springframework.http.HttpStatusCode;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -56,8 +57,7 @@ public class ArticleSummaryService {
             return toResponse(cached.get(), true);
         }
         try {
-            WikiPage page = verificationService.verify(pageId);
-            return fetchAndStore(page);
+            return fetchAndStore(pageId, cached);
         } catch (WikipediaUnavailableException exception) {
             return cached.filter(article -> article.getSummaryFetchedAt() != null)
                     .map(article -> toResponse(article, true))
@@ -70,13 +70,24 @@ public class ArticleSummaryService {
         return getSummary(verificationService.verifyTitle(title).pageId());
     }
 
-    private SummaryResponse fetchAndStore(WikiPage page) {
-        JsonNode summary = fetchSummary(page);
+    private SummaryResponse fetchAndStore(long pageId, Optional<Article> cached) {
+        if (cached.isPresent()) {
+            Article known = cached.get();
+            Optional<JsonNode> summary = fetchSummary(known.getTitle());
+            if (summary.isPresent() && summary.get().path("pageid").asLong() == pageId) {
+                return store(pageId, known.isDisambiguation(), summary.get());
+            }
+        }
+        WikiPage page = verificationService.verify(pageId);
+        JsonNode summary = fetchSummary(page.title())
+                .orElseThrow(() -> new ArticleNotFoundException(pageId));
+        return store(pageId, page.disambiguation(), summary);
+    }
 
-        // l'article vient d'être enregistré par la vérification : on le relit pour ne pas écraser son titre
-        Article article = articleRepository.findById(page.pageId())
-                .orElseThrow(() -> new ArticleNotFoundException(page.pageId()));
-        article.markAsDisambiguation(page.disambiguation() || "disambiguation".equals(summary.path("type").asText()));
+    private SummaryResponse store(long pageId, boolean disambiguation, JsonNode summary) {
+        Article article = articleRepository.findById(pageId)
+                .orElseThrow(() -> new ArticleNotFoundException(pageId));
+        article.markAsDisambiguation(disambiguation || "disambiguation".equals(summary.path("type").asText()));
         article.applySummary(
                 text(summary, "description"),
                 text(summary, "extract"),
@@ -87,17 +98,20 @@ public class ArticleSummaryService {
         return toResponse(articleRepository.save(article), false);
     }
 
-    private JsonNode fetchSummary(WikiPage page) {
-        ResponseEntity<String> response = wikipediaClient.get(summaryUrl, page.title());
-        if (response.getStatusCode().value() == 404) {
-            throw new ArticleNotFoundException(page.pageId());
+    private Optional<JsonNode> fetchSummary(String title) {
+        ResponseEntity<String> response = wikipediaClient.get(summaryUrl, title);
+        HttpStatusCode status = response.getStatusCode();
+        if (status.value() == 404) {
+            return Optional.empty();
         }
-        if (!response.getStatusCode().is2xxSuccessful()) {
-            throw new WikipediaUnavailableException(
-                    new IllegalStateException("Erreur HTTP Wikipédia : " + response.getStatusCode()));
+        if (status.is5xxServerError() || status.value() == 429) {
+            throw new WikipediaUnavailableException(new IllegalStateException("Erreur HTTP Wikipédia : " + status));
+        }
+        if (!status.is2xxSuccessful()) {
+            throw new IllegalStateException("Requête refusée par Wikipédia : " + status);
         }
         try {
-            return objectMapper.readTree(response.getBody());
+            return Optional.of(objectMapper.readTree(response.getBody()));
         } catch (JsonProcessingException exception) {
             throw new WikipediaUnavailableException(exception);
         }
