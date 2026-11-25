@@ -28,7 +28,7 @@ class WikipediaRetryServiceTest {
         String result = service.execute(() -> {
             int attempt = attempts.incrementAndGet();
             if (attempt < 3) {
-                throw new ResourceAccessException("Network error");
+                throw new WikipediaTemporaryException(503);
             }
             return "SUCCESS";
         });
@@ -47,9 +47,9 @@ class WikipediaRetryServiceTest {
         properties.setRetry(retry);
         WikipediaRetryService service = new WikipediaRetryService(properties, duration -> {});
         AtomicInteger attempts = new AtomicInteger(0);
-        assertThrows(ResourceAccessException.class,
+        assertThrows(WikipediaTemporaryException.class,
                 () -> service.execute(() -> { attempts.incrementAndGet();
-                    throw new ResourceAccessException("Network unavailable");
+                    throw new WikipediaTemporaryException(503);
                 })
         );
         assertEquals(4, attempts.get());
@@ -107,9 +107,9 @@ class WikipediaRetryServiceTest {
 
         WikipediaRetryService service = new WikipediaRetryService(properties, delays::add);
 
-        assertThrows(ResourceAccessException.class,
+        assertThrows(WikipediaTemporaryException.class,
                 () -> service.execute(() -> {
-                    throw new ResourceAccessException("Network unavailable");
+                    throw new WikipediaTemporaryException(503);
                 })
         );
 
@@ -132,9 +132,9 @@ class WikipediaRetryServiceTest {
 
         WikipediaRetryService service = new WikipediaRetryService(properties, delays::add);
 
-        assertThrows(ResourceAccessException.class,
+        assertThrows(WikipediaTemporaryException.class,
                 () -> service.execute(() -> {
-                    throw new ResourceAccessException("Network unavailable");
+                    throw new WikipediaTemporaryException(503);
                 })
         );
 
@@ -147,6 +147,19 @@ class WikipediaRetryServiceTest {
                 ),
                 delays
         );
+    }
+
+    @Test
+    void shouldNotRetryOnTimeout() {
+        WikipediaRetryService service = new WikipediaRetryService(new WikipediaProperties(), duration -> {});
+        AtomicInteger attempts = new AtomicInteger(0);
+
+        assertThrows(ResourceAccessException.class, () -> service.execute(() -> {
+            attempts.incrementAndGet();
+            throw new ResourceAccessException("Read timed out");
+        }));
+
+        assertEquals(1, attempts.get());
     }
 
 }

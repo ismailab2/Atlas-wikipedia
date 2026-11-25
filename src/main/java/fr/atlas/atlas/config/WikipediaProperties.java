@@ -64,7 +64,7 @@ public class WikipediaProperties {
     }
 
     public static class Retry {
-        private int maxRetries = 3;
+        private int maxRetries = 2;
         private Duration initialDelay = Duration.ofSeconds(1);
         private double multiplier = 2.0;
         private Duration maxDelay = Duration.ofSeconds(10);

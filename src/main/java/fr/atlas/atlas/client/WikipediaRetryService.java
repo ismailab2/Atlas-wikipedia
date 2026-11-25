@@ -32,7 +32,7 @@ public class WikipediaRetryService {
         while (true) {
             try {
                 return operation.get();
-            } catch (ResourceAccessException | WikipediaTemporaryException exception) {
+            } catch (WikipediaTemporaryException exception) {
 
                 if (retryCount >= maxRetries) {
                     throw exception;

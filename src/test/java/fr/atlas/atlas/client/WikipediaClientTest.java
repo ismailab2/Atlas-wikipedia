@@ -206,7 +206,7 @@ class WikipediaClientTest {
         );
 
         wireMockServer.verify(
-                4,
+                3,
                 getRequestedFor(urlEqualTo("/w/api.php?action=error"))
         );
     }
