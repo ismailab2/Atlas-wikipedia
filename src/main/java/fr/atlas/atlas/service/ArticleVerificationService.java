@@ -15,7 +15,7 @@ import fr.atlas.atlas.persistence.repository.ArticleRepository;
 import fr.atlas.atlas.persistence.repository.RedirectRepository;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
-
+import org.springframework.http.HttpStatusCode;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -106,9 +106,12 @@ public class ArticleVerificationService {
 
     private JsonNode fetch(String uri, Object... variables) {
         ResponseEntity<String> response = wikipediaClient.get(uri, variables);
-        if (!response.getStatusCode().is2xxSuccessful()) {
-            throw new WikipediaUnavailableException(
-                    new IllegalStateException("Erreur HTTP Wikipédia : " + response.getStatusCode()));
+        HttpStatusCode status = response.getStatusCode();
+        if (status.is5xxServerError() || status.value() == 429) {
+            throw new WikipediaUnavailableException(new IllegalStateException("Erreur HTTP Wikipédia : " + status));
+        }
+        if (!status.is2xxSuccessful()) {
+            throw new IllegalStateException("Requête refusée par Wikipédia : " + status);
         }
         try {
             JsonNode root = objectMapper.readTree(response.getBody());
