@@ -250,8 +250,6 @@ class ArticleSummaryServiceTest {
         );
 
         when(articleRepository.findById(MOTEUR)).thenReturn(Optional.of(article));
-        when(verificationService.verify(MOTEUR))
-                .thenReturn(new WikiPage(MOTEUR, "Moteur", false));
 
         wikipedia.stubFor(get(urlEqualTo(SUMMARY_MOTEUR))
                 .willReturn(serviceUnavailable()));
