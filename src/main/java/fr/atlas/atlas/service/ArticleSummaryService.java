@@ -59,7 +59,9 @@ public class ArticleSummaryService {
         try {
             return fetchAndStore(pageId, cached);
         } catch (WikipediaUnavailableException exception) {
-            return cached.filter(article -> article.getSummaryFetchedAt() != null)
+            return cached
+                    .filter(article -> article.getSummaryFetchedAt() != null)
+                    .filter(this::hasUsableSummary)
                     .map(article -> toResponse(article, true))
                     .orElseThrow(() -> exception);
         }
@@ -120,6 +122,11 @@ public class ArticleSummaryService {
     private boolean isFresh(Article article) {
         return article.getSummaryFetchedAt() != null
                 && article.getSummaryFetchedAt().isAfter(Instant.now().minus(CACHE_TTL));
+    }
+
+    private boolean hasUsableSummary(Article article) {
+        return (article.getExtract() != null && !article.getExtract().isBlank())
+                || (article.getDescription() != null && !article.getDescription().isBlank());
     }
 
     private static SummaryResponse toResponse(Article article, boolean fromCache) {

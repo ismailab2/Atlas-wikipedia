@@ -70,8 +70,7 @@ public class WikipediaSearchService implements SearchService {
                 );
             }
 
-            throw new IllegalStateException(
-                    "Erreur HTTP Wikipédia : " + response.getStatusCode()
+            throw new IllegalStateException("Erreur HTTP Wikipédia : " + response.getStatusCode()
             );
         }
 

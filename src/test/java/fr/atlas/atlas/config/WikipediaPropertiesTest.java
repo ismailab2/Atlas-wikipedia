@@ -29,7 +29,7 @@ class WikipediaPropertiesTest {
                     .isEqualTo(Duration.ofSeconds(3));
 
             assertThat(properties.getReadTimeout())
-                    .isEqualTo(Duration.ofSeconds(10));
+                    .isEqualTo(Duration.ofSeconds(5));
 
             assertThat(properties.getUserAgent())
                     .isEqualTo("Atlas/0.0.1");

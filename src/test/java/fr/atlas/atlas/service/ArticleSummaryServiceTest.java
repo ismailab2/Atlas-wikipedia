@@ -237,6 +237,30 @@ class ArticleSummaryServiceTest {
         assertEquals(1377936, summary.pageId());
         assertEquals("États-Unis", summary.title());
     }
+    @Test
+    void wikipediaIndisponibleAvecCacheSansResumeRenvoieWikipediaUnavailable() {
+        Article article = new Article(MOTEUR, "Moteur", false);
+        article.applySummary(
+                null,
+                null,
+                null,
+                null,
+                null,
+                Instant.now().minus(60, ChronoUnit.DAYS)
+        );
+
+        when(articleRepository.findById(MOTEUR)).thenReturn(Optional.of(article));
+        when(verificationService.verify(MOTEUR))
+                .thenReturn(new WikiPage(MOTEUR, "Moteur", false));
+
+        wikipedia.stubFor(get(urlEqualTo(SUMMARY_MOTEUR))
+                .willReturn(serviceUnavailable()));
+
+        assertThrows(
+                WikipediaUnavailableException.class,
+                () -> service.getSummary(MOTEUR)
+        );
+    }
 
     @Test
     void unArticleConnuNAppelleWikipediaQuUneFois() {
