@@ -136,6 +136,8 @@ button:disabled {
 .graph {
 	position: absolute;
 	inset: 0;
+	/* Les arrondis du canvas ne doivent pas déclencher les barres de défilement de la page. */
+	overflow: hidden;
 }
 
 .empty-state {
