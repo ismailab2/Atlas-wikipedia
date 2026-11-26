@@ -25,6 +25,12 @@ variables:
   DB_USER: "$ATLAS_DB_USER"
   DB_PASSWORD: "$ATLAS_DB_PASSWORD"
 
+test_frontend:
+  stage: test
+  image: node:22-alpine
+  script:
+    - node --test src/test/js/search.test.cjs
+
 verify:
   stage: test
   image: maven:3.9-eclipse-temurin-25
