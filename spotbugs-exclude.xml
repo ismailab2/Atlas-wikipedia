@@ -1,0 +1,15 @@
+<FindBugsFilter>
+    <!-- Records DTO et injection Spring : normal dans une application Spring -->
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
+    </Match>
+    <!-- Objects.requireNonNull dans les constructeurs des entités : voulu -->
+    <Match>
+        <Bug pattern="CT_CONSTRUCTOR_THROW"/>
+    </Match>
+    <!-- JdbcTemplate ferme lui-même les PreparedStatement qu'on lui fournit -->
+    <Match>
+        <Class name="~fr\.atlas\.atlas\.persistence\.repository\..*BatchRepositoryImpl"/>
+        <Bug pattern="OBL_UNSATISFIED_OBLIGATION_EXCEPTION_EDGE"/>
+    </Match>
+</FindBugsFilter>
