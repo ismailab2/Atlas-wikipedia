@@ -75,6 +75,24 @@ class ArticleControllerTest {
 	}
 
 	@Test
+	void wikipediaIndisponiblePourLesLiens502() throws Exception {
+		given(articleService.getLinks(43029)).willThrow(new WikipediaUnavailableException(new IOException()));
+
+		mvc.perform(get("/api/articles/43029/links"))
+				.andExpect(status().isBadGateway())
+				.andExpect(jsonPath("$.code").value("WIKIPEDIA_UNAVAILABLE"));
+	}
+
+	@Test
+	void resumeDArticleInexistant404() throws Exception {
+		given(articleService.getSummary(999)).willThrow(new ArticleNotFoundException(999));
+
+		mvc.perform(get("/api/articles/999/summary"))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("ARTICLE_NOT_FOUND"));
+	}
+
+	@Test
 	void erreurInattendue500SansDetailTechnique() throws Exception {
 		given(articleService.getSummary(43029)).willThrow(new IllegalStateException("détail interne"));
 

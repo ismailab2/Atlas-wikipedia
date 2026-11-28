@@ -2,11 +2,10 @@ package fr.atlas.atlas.service.stub;
 
 import fr.atlas.atlas.dto.LinkDto;
 
-import java.util.List;
 import java.util.Map;
 
 /**
- * Un petit graphe fictif, tiré des exemples du contrat d'API, partagé par les services simulés.
+ * Un petit graphe fictif, tiré des exemples du contrat d'API, utilisé par le service d'analyse simulé.
  */
 final class StubData {
 
@@ -24,11 +23,6 @@ final class StubData {
 			CULASSE, new LinkDto(CULASSE, "Culasse (moteur)", false),
 			PISTON, new LinkDto(PISTON, "Piston (mécanique)", false),
 			MOTEUR_HOMONYMIE, new LinkDto(MOTEUR_HOMONYMIE, "Moteur (homonymie)", true));
-
-	static final Map<Long, List<Long>> LINKS = Map.of(
-			MOTEUR, List.of(DIESEL, OXYGENE, CULASSE, PISTON, MOTEUR_HOMONYMIE),
-			DIESEL, List.of(OXYGENE, PISTON, CULASSE),
-			PISTON, List.of(MOTEUR, CULASSE));
 
 	private StubData() {
 	}
