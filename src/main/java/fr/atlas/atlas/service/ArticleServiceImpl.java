@@ -15,7 +15,6 @@ import fr.atlas.atlas.dto.ArticleRef;
 import fr.atlas.atlas.dto.LinkDto;
 import fr.atlas.atlas.dto.LinksResponse;
 import fr.atlas.atlas.dto.SummaryResponse;
-import fr.atlas.atlas.exception.ArticleNotFoundException;
 import fr.atlas.atlas.persistence.entity.Article;
 import fr.atlas.atlas.persistence.repository.ArticleBatchRepository.DiscoveredArticle;
 import fr.atlas.atlas.persistence.repository.ArticleRepository;
@@ -25,13 +24,18 @@ import fr.atlas.atlas.persistence.repository.LinkRepository;
 public class ArticleServiceImpl implements ArticleService {
 
     private final WikipediaClient wikipedia;
+    private final ArticleVerificationService verificationService;
+    private final ArticleSummaryService summaryService;
     private final ArticleRepository articleRepository;
     private final LinkRepository linkRepository;
     private final TransactionTemplate transactions;
 
-    public ArticleServiceImpl(WikipediaClient wikipedia, ArticleRepository articleRepository,
+    public ArticleServiceImpl(WikipediaClient wikipedia, ArticleVerificationService verificationService,
+            ArticleSummaryService summaryService, ArticleRepository articleRepository,
             LinkRepository linkRepository, TransactionTemplate transactions){
         this.wikipedia = wikipedia;
+        this.verificationService = verificationService;
+        this.summaryService = summaryService;
         this.articleRepository = articleRepository;
         this.linkRepository = linkRepository;
         this.transactions = transactions;
@@ -51,9 +55,10 @@ public class ArticleServiceImpl implements ArticleService {
                     links, links.size(), true, source.getLinksFetchedAt());
         }
 
-        WikiPage source = wikipedia.findByPageId(pageId).orElseThrow(() -> new ArticleNotFoundException(pageId));
-        List<WikiPage> fetched = wikipedia.fetchLinks(pageId).stream()
-                .filter(p -> p.pageId() != pageId)
+        // 404 si l'article n'existe pas, 422 si c'est une page d'homonymie ; suit les redirections.
+        WikiPage source = verificationService.requireExplorable(pageId);
+        List<WikiPage> fetched = wikipedia.fetchLinks(source.pageId()).stream()
+                .filter(p -> p.pageId() != source.pageId())
                 .toList();
         Instant now = Instant.now();
 
@@ -84,8 +89,7 @@ public class ArticleServiceImpl implements ArticleService {
 
     @Override
     public SummaryResponse getSummary(long pageId) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'getSummary'");
+        return summaryService.getSummary(pageId);
     }
 
 }

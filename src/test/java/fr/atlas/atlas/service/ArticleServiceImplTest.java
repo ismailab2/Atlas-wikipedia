@@ -20,7 +20,9 @@ import fr.atlas.atlas.client.WikipediaClient;
 import fr.atlas.atlas.dto.ArticleRef;
 import fr.atlas.atlas.dto.LinkDto;
 import fr.atlas.atlas.dto.LinksResponse;
+import fr.atlas.atlas.dto.SummaryResponse;
 import fr.atlas.atlas.exception.ArticleNotFoundException;
+import fr.atlas.atlas.exception.DisambiguationPageException;
 import fr.atlas.atlas.exception.WikipediaUnavailableException;
 import fr.atlas.atlas.persistence.entity.Article;
 import fr.atlas.atlas.persistence.repository.ArticleRepository;
@@ -47,6 +49,10 @@ class ArticleServiceImplTest {
     @Mock
     private WikipediaClient wikipedia;
     @Mock
+    private ArticleVerificationService verificationService;
+    @Mock
+    private ArticleSummaryService summaryService;
+    @Mock
     private ArticleRepository articleRepository;
     @Mock
     private LinkRepository linkRepository;
@@ -57,7 +63,8 @@ class ArticleServiceImplTest {
  
     @BeforeEach
     void setUp() {
-        service = new ArticleServiceImpl(wikipedia, articleRepository, linkRepository, transactions);
+        service = new ArticleServiceImpl(wikipedia, verificationService, summaryService, articleRepository, linkRepository,
+                transactions);
         // Permet au mock TransactionTemplate d'exécuter la lambda fournie
         lenient().doAnswer(invocation -> {
             Consumer<TransactionStatus> action = invocation.getArgument(0);
@@ -68,7 +75,7 @@ class ArticleServiceImplTest {
  
     @Test
     void getLinksShouldMapSortByTitleAndFillTheResponse() {
-        when(wikipedia.findByPageId(1)).thenReturn(Optional.of(SOURCE));
+        when(verificationService.requireExplorable(1)).thenReturn(SOURCE);
         when(wikipedia.fetchLinks(1)).thenReturn(List.of(
                 new WikiPage(30, "Zèbre", false),
                 new WikiPage(10, "Arc", false),
@@ -90,7 +97,7 @@ class ArticleServiceImplTest {
  
     @Test
     void getLinksShouldDropTheSelfLink() {
-        when(wikipedia.findByPageId(1)).thenReturn(Optional.of(SOURCE));
+        when(verificationService.requireExplorable(1)).thenReturn(SOURCE);
         when(wikipedia.fetchLinks(1)).thenReturn(List.of(
                 new WikiPage(1, "Paris", false),
                 new WikiPage(10, "Arc", false)));
@@ -104,7 +111,7 @@ class ArticleServiceImplTest {
  
     @Test
     void getLinksShouldReturnAnEmptyListWhenTheArticleHasNoLinks() {
-        when(wikipedia.findByPageId(1)).thenReturn(Optional.of(SOURCE));
+        when(verificationService.requireExplorable(1)).thenReturn(SOURCE);
         when(wikipedia.fetchLinks(1)).thenReturn(List.of());
 
         Article articleMock = mock(Article.class);
@@ -120,7 +127,7 @@ class ArticleServiceImplTest {
         // Given : L'article n'est pas en base (findById retourne vide pour 99)
         when(articleRepository.findById(99L)).thenReturn(Optional.empty());
         // Et l'article n'existe pas non plus sur Wikipédia
-        when(wikipedia.findByPageId(99)).thenReturn(Optional.empty());
+        when(verificationService.requireExplorable(99)).thenThrow(new ArticleNotFoundException(99));
         // When & Then
         assertThrows(ArticleNotFoundException.class, () -> service.getLinks(99));
         // Vérification que fetchLinks n'a jamais été appelé
@@ -129,7 +136,7 @@ class ArticleServiceImplTest {
  
     @Test
     void getLinksShouldPropagateWikipediaUnavailable() {
-        when(wikipedia.findByPageId(1)).thenReturn(Optional.of(SOURCE));
+        when(verificationService.requireExplorable(1)).thenReturn(SOURCE);
         when(wikipedia.fetchLinks(1))
                 .thenThrow(new WikipediaUnavailableException(new IllegalStateException("429")));
  
@@ -158,7 +165,7 @@ class ArticleServiceImplTest {
 
         // Then
         assertTrue(response.fromCache());
-        verify(wikipedia, never()).findByPageId(anyLong());
+        verify(verificationService, never()).requireExplorable(anyLong());
         verify(wikipedia, never()).fetchLinks(anyLong());
         verify(articleRepository).findLinkTargets(1L);
     }
@@ -167,7 +174,7 @@ class ArticleServiceImplTest {
     void getLinksShouldFetchFromWikipediaAndSaveWhenNotCached() {
         // Given : pas de cache, l'article existe sur Wikipédia
         when(articleRepository.findById(1L)).thenReturn(Optional.empty());
-        when(wikipedia.findByPageId(1)).thenReturn(Optional.of(SOURCE));
+        when(verificationService.requireExplorable(1)).thenReturn(SOURCE);
         when(wikipedia.fetchLinks(1)).thenReturn(List.of(
                 new WikiPage(10, "Arc", false)
         ));
@@ -194,7 +201,7 @@ class ArticleServiceImplTest {
 @Test
     void getLinksShouldHandleLargeNumberOfLinksCorrectly() {
         // Given : une source et 500 liens générés avec un formatage alphabétique/numérique cohérent
-        when(wikipedia.findByPageId(1)).thenReturn(Optional.of(SOURCE));
+        when(verificationService.requireExplorable(1)).thenReturn(SOURCE);
 
         List<WikiPage> largeWikiLinks = new java.util.ArrayList<>();
         for (int i = 500; i >= 2; i--) {
@@ -220,5 +227,37 @@ class ArticleServiceImplTest {
         
         verify(articleRepository).upsertAll(anyList());
         verify(linkRepository).insertIgnoringDuplicates(any(Long.class), anyList());
+    }
+
+    @Test
+    void getLinksShouldRefuseADisambiguationPage() {
+        when(articleRepository.findById(5L)).thenReturn(Optional.empty());
+        when(verificationService.requireExplorable(5)).thenThrow(new DisambiguationPageException(5));
+
+        assertThrows(DisambiguationPageException.class, () -> service.getLinks(5));
+        verify(wikipedia, never()).fetchLinks(anyLong());
+    }
+
+    @Test
+    void getLinksShouldFetchTheLinksOfTheRedirectTarget() {
+        when(articleRepository.findById(2L)).thenReturn(Optional.empty());
+        when(verificationService.requireExplorable(2)).thenReturn(SOURCE);
+        when(wikipedia.fetchLinks(1)).thenReturn(List.of(new WikiPage(10, "Arc", false)));
+        Article articleMock = mock(Article.class);
+        when(articleRepository.findById(1L)).thenReturn(Optional.of(articleMock));
+
+        LinksResponse response = service.getLinks(2);
+
+        assertEquals(new ArticleRef(1, "Paris"), response.article());
+        verify(linkRepository).insertIgnoringDuplicates(1L, List.of(10L));
+    }
+
+    @Test
+    void getSummaryShouldDelegateToTheSummaryService() {
+        SummaryResponse summary = new SummaryResponse(1, "Paris", null, "Capitale de la France.", null,
+                "https://fr.wikipedia.org/wiki/Paris", false, false);
+        when(summaryService.getSummary(1)).thenReturn(summary);
+
+        assertEquals(summary, service.getSummary(1));
     }
 }
