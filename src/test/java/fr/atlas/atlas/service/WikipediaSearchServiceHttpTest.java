@@ -51,7 +51,7 @@ class WikipediaSearchServiceHttpTest {
                         .wikipediaRestClient(properties);
 
         WikipediaClient wikipediaClient =
-                new WikipediaClient(restClient);
+                new WikipediaClient(restClient, new ObjectMapper());
 
         searchService = new WikipediaSearchService(
                 wikipediaClient,
