@@ -226,6 +226,28 @@ class WikipediaClientTest {
     }
 
     @Test
+    void fetchLinksShouldThrowWhenALaterPageFails() {
+
+        wireMockServer.stubFor(
+                get(urlPathEqualTo("/w/api.php"))
+                        .withQueryParam("gplcontinue", absent())
+                        .willReturn(json("""
+                                {"continue": {"gplcontinue": "0|0|Foo", "continue": "gplcontinue||"},
+                                 "query": {"pages": [{"pageid": 10, "ns": 0, "title": "A"}]}}
+                                """))
+        );
+        wireMockServer.stubFor(
+                get(urlPathEqualTo("/w/api.php"))
+                        .withQueryParam("gplcontinue", equalTo("0|0|Foo"))
+                        .willReturn(aResponse().withStatus(503))
+        );
+
+        // Pas de liste partielle : une page en échec fait échouer toute la récupération.
+        assertThrows(WikipediaUnavailableException.class, () -> apiClient().fetchLinks(1));
+        wireMockServer.verify(1, getRequestedFor(urlPathEqualTo("/w/api.php")).withQueryParam("gplcontinue", absent()));
+    }
+
+    @Test
     void fetchLinksShouldReturnEmptyListWhenArticleHasNoLinks() {
 
         wireMockServer.stubFor(
