@@ -143,6 +143,9 @@ class ArticleServiceImplTest {
         Article articleMock = mock(Article.class);
         when(articleRepository.findById(1L)).thenReturn(Optional.of(articleMock));
         assertThrows(WikipediaUnavailableException.class, () -> service.getLinks(1));
+        // Rien n'est enregistré : l'article ne doit pas passer pour exploré avec une partie de ses liens.
+        verify(articleRepository, never()).upsertAll(anyList());
+        verify(linkRepository, never()).insertIgnoringDuplicates(anyLong(), anyList());
     }
 
     @Test
