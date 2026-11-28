@@ -8,6 +8,9 @@ const cy = cytoscape({
 	container: $('graph'),
 	minZoom: 0.1,
 	maxZoom: 3,
+	// Avec des milliers de nœuds, ne pas redessiner les arcs pendant un zoom ou un déplacement.
+	hideEdgesOnViewport: true,
+	textureOnViewport: true,
 	style: [
 		{
 			selector: 'node',
@@ -22,6 +25,7 @@ const cy = cytoscape({
 				'text-margin-y': 4,
 				'text-wrap': 'ellipsis',
 				'text-max-width': 120,
+				'min-zoomed-font-size': 8,
 			},
 		},
 		{ selector: 'node.explored', style: { 'background-color': '#2563eb', 'width': 26, 'height': 26 } },
@@ -94,9 +98,27 @@ function addLinks({ article, links }) {
 			}
 		}
 	});
-	cy.layout({ name: 'cose', animate: false, nodeDimensionsIncludeLabels: true, fit: false }).run();
+	cy.layout(layoutOptions()).run();
 	fitGraph();
 	updateGraphInfo();
+}
+
+// cose place bien les nœuds, mais son temps de calcul explose (13 s pour 600 nœuds) et bloque la page :
+// au-delà de ce seuil, on les place en cercles, les articles explorés au centre.
+const COSE_MAX_NODES = 150;
+
+function layoutOptions() {
+	if (cy.nodes().length <= COSE_MAX_NODES) {
+		return { name: 'cose', animate: false, nodeDimensionsIncludeLabels: true, fit: false };
+	}
+	return {
+		name: 'concentric',
+		animate: false,
+		fit: false,
+		minNodeSpacing: 10,
+		concentric: (node) => (node.hasClass('explored') ? 2 : 1),
+		levelWidth: () => 1,
+	};
 }
 
 /** Recadre le graphe, sans trop zoomer quand il n'a que quelques nœuds. */
