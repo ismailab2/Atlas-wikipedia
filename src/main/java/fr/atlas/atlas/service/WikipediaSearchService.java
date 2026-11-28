@@ -14,6 +14,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 @Service
@@ -40,7 +41,24 @@ public class WikipediaSearchService implements SearchService {
                 + "&ppprop=disambiguation"
                 + "&format=json";
 
-        ResponseEntity<String> response = wikipediaClient.get(uri, query);
+        return fetchResults(uri, limit, query);
+    }
+
+    @Override
+    public SearchResponse suggest(String query, int limit) {
+        String uri = "?action=query"
+                + "&generator=prefixsearch"
+                + "&gpssearch={query}"
+                + "&gpslimit={limit}"
+                + "&gpsnamespace=0"
+                + "&prop=pageprops"
+                + "&ppprop=disambiguation"
+                + "&format=json";
+        return fetchResults(uri, limit, query, limit);
+    }
+
+    private SearchResponse fetchResults(String uri, int limit, Object... uriVariables) {
+        ResponseEntity<String> response = wikipediaClient.get(uri, uriVariables);
 
         if (!response.getStatusCode().is2xxSuccessful()) {
             if (response.getStatusCode().is5xxServerError()
@@ -52,8 +70,7 @@ public class WikipediaSearchService implements SearchService {
                 );
             }
 
-            throw new IllegalStateException(
-                    "Erreur HTTP Wikipédia : " + response.getStatusCode()
+            throw new IllegalStateException("Erreur HTTP Wikipédia : " + response.getStatusCode()
             );
         }
 
@@ -78,24 +95,29 @@ public class WikipediaSearchService implements SearchService {
             List<SearchResult> results = new ArrayList<>();
 
             if (pages.isObject()) {
-                pages.elements().forEachRemaining(article -> {
+                // L'ordre des clés JSON n'est pas le classement des suggestions Wikipédia.
+                List<JsonNode> orderedPages = new ArrayList<>();
+                pages.forEach(orderedPages::add);
+                orderedPages.sort(Comparator.comparingInt(page -> page.path("index").asInt()));
+
+                for (JsonNode article : orderedPages) {
 
                     // Ignorer les pages inexistantes ou invalides.
                     if (article.has("missing") || article.has("invalid")) {
-                        return;
+                        continue;
                     }
 
                     long pageId = article.path("pageid").asLong(0);
 
                     // Un pageid doit être strictement positif.
                     if (pageId <= 0) {
-                        return;
+                        continue;
                     }
 
                     String title = article.path("title").asText();
 
                     if (title.isBlank()) {
-                        return;
+                        continue;
                     }
 
                     boolean disambiguation = article
@@ -109,7 +131,7 @@ public class WikipediaSearchService implements SearchService {
                             null,
                             disambiguation
                     ));
-                });
+                }
             }
 
             return new SearchResponse(

@@ -7,10 +7,13 @@ import fr.atlas.atlas.client.WikipediaClient;
 import fr.atlas.atlas.config.WikipediaHttpConfiguration;
 import fr.atlas.atlas.config.WikipediaProperties;
 import fr.atlas.atlas.dto.SearchResponse;
+import fr.atlas.atlas.exception.WikipediaUnavailableException;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import org.springframework.web.client.RestClient;
 
@@ -22,6 +25,7 @@ import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMoc
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class WikipediaSearchServiceHttpTest {
     private WireMockServer wireMockServer;
@@ -60,6 +64,72 @@ class WikipediaSearchServiceHttpTest {
         if (wireMockServer != null && wireMockServer.isRunning()) {
             wireMockServer.stop();
         }
+    }
+
+    @Test
+    void suggestionsRespectentLaLimiteEtLeClassementWikipedia() {
+        wireMockServer.stubFor(get(urlPathEqualTo("/w/api.php"))
+                .withQueryParam("action", equalTo("query"))
+                .withQueryParam("generator", equalTo("prefixsearch"))
+                .withQueryParam("gpssearch", equalTo("mot"))
+                .withQueryParam("gpslimit", equalTo("2"))
+                .withQueryParam("gpsnamespace", equalTo("0"))
+                .withQueryParam("prop", equalTo("pageprops"))
+                .withQueryParam("ppprop", equalTo("disambiguation"))
+                .withQueryParam("format", equalTo("json"))
+                .willReturn(okJson("""
+                    {"query":{"pages":{
+                      "300":{"pageid":300,"title":"Moteur Diesel","index":3},
+                      "-1":{"title":"Invalide","invalid":"","index":0},
+                      "0":{"title":"Sans identifiant","index":0},
+                      "-2":{"title":"Absent","missing":"","index":0},
+                      "100":{"pageid":100,"title":"Mot","index":1},
+                      "200":{"pageid":200,"title":"Moteur","index":2,"pageprops":{"disambiguation":""}}
+                    }}}
+                    """)));
+
+        var results = searchService.suggest("mot", 2).results();
+
+        assertEquals(2, results.size());
+        assertEquals(100, results.get(0).pageId());
+        assertEquals("Mot", results.get(0).title());
+        assertEquals(200, results.get(1).pageId());
+        assertTrue(results.get(1).disambiguation());
+        wireMockServer.verify(1, getRequestedFor(urlPathEqualTo("/w/api.php")));
+    }
+
+    @Test
+    void suggestionsEncodentLesEspacesEtCaracteresSpeciaux() {
+        String query = "L'été & C++";
+        wireMockServer.stubFor(get(urlPathEqualTo("/w/api.php"))
+                .withQueryParam("gpssearch", equalTo(query))
+                .willReturn(okJson("{\"query\":{\"pages\":{}}}")));
+
+        assertTrue(searchService.suggest(query, 10).results().isEmpty());
+        wireMockServer.verify(getRequestedFor(urlPathEqualTo("/w/api.php"))
+                .withQueryParam("gpssearch", equalTo(query)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{\"batchcomplete\":\"\"}", "{\"query\":{\"pages\":{}}}"})
+    void suggestionsSansResultatRenvoientUneListeVide(String body) {
+        wireMockServer.stubFor(get(urlPathEqualTo("/w/api.php")).willReturn(okJson(body)));
+        assertTrue(searchService.suggest("introuvable", 10).results().isEmpty());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {429, 503})
+    void suggestionsRemontentLesErreursHttp(int status) {
+        wireMockServer.stubFor(get(urlPathEqualTo("/w/api.php"))
+                .willReturn(aResponse().withStatus(status)));
+        assertThrows(WikipediaUnavailableException.class, () -> searchService.suggest("mot", 10));
+    }
+
+    @Test
+    void suggestionsRemontentUneErreurMediaWikiMemeAvecHttp200() {
+        wireMockServer.stubFor(get(urlPathEqualTo("/w/api.php"))
+                .willReturn(okJson("{\"error\":{\"code\":\"ratelimited\"}}")));
+        assertThrows(WikipediaUnavailableException.class, () -> searchService.suggest("mot", 10));
     }
 
     @Test

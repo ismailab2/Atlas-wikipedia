@@ -3,7 +3,7 @@ package fr.atlas.atlas.client;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import fr.atlas.atlas.exception.WikipediaUnavailableException;
-
+import fr.atlas.atlas.exception.WikipediaTemporaryException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -17,6 +17,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.StreamUtils;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
+import org.springframework.beans.factory.annotation.Autowired;
+import fr.atlas.atlas.config.WikipediaProperties;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -30,11 +32,18 @@ public class WikipediaClient {
         + "&redirects=1&prop=pageprops&ppprop=disambiguation&pageids={id}";
 
     private final RestClient restClient;
+    private final WikipediaRetryService retryService;
     private final ObjectMapper objectMapper;
 
-    public WikipediaClient(@Qualifier("wikipediaRestClient") RestClient restClient,
+    public WikipediaClient(@Qualifier("wikipediaRestClient") RestClient restClient, ObjectMapper objectMapper) {
+        this(restClient, new WikipediaRetryService(new WikipediaProperties(), duration -> {}), objectMapper);
+    }
+
+    @Autowired
+    public WikipediaClient(@Qualifier("wikipediaRestClient") RestClient restClient, WikipediaRetryService retryService,
                            ObjectMapper objectMapper) {
         this.restClient = restClient;
+        this.retryService = retryService;
         this.objectMapper = objectMapper;
     }
 
@@ -83,21 +92,22 @@ public class WikipediaClient {
 
     public ResponseEntity<String> get(String uri, Object... uriVariables) {
         try {
-            return restClient.get()
-                    .uri(uri, uriVariables)
-                    .exchange((request, response) -> {
-                        String body = StreamUtils.copyToString(
-                                response.getBody(),
-                                StandardCharsets.UTF_8
-                        );
-
-                        return ResponseEntity
-                                .status(response.getStatusCode())
-                                .headers(response.getHeaders())
-                                .body(body);
-                    });
-
-        } catch (ResourceAccessException exception) {
+            return retryService.execute(() ->
+                    restClient.get()
+                            .uri(uri, uriVariables)
+                            .exchange((request, response) -> {
+                                int statusCode = response.getStatusCode().value();
+                                if (statusCode == 429 || response.getStatusCode().is5xxServerError()) {
+                                    throw new WikipediaTemporaryException(statusCode);
+                                }
+                                String body = StreamUtils.copyToString(response.getBody(), StandardCharsets.UTF_8);
+                                return ResponseEntity
+                                        .status(response.getStatusCode())
+                                        .headers(response.getHeaders())
+                                        .body(body);
+                            })
+            );
+        } catch (ResourceAccessException | WikipediaTemporaryException exception) {
             throw new WikipediaUnavailableException(exception);
         }
     }

@@ -105,28 +105,7 @@ class WikipediaClientTest {
 
         assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
         assertEquals(body, response.getBody());
-    }
-
-    @Test
-    void shouldReturnServerErrorResponseWithoutHidingHttpError() {
-
-        String body = "{\"error\":\"Internal server error\"}";
-
-        wireMockServer.stubFor(
-                get(urlEqualTo("/w/api.php?action=error"))
-                        .willReturn(
-                                aResponse()
-                                        .withStatus(500)
-                                        .withHeader("Content-Type", "application/json")
-                                        .withBody(body)
-                        )
-        );
-
-        ResponseEntity<String> response =
-                wikipediaClient.get("/w/api.php?action=error");
-
-        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
-        assertEquals(body, response.getBody());
+        wireMockServer.verify(1, getRequestedFor(urlEqualTo("/w/api.php?action=missing")));
     }
 
     @Test
@@ -321,4 +300,93 @@ class WikipediaClientTest {
         assertTrue(client.findByPageId(12).isEmpty());
     }
 
+    @Test
+    void shouldRetryWhenWikipediaReturns503() {
+        String body = "{\"query\":\"Wikipedia\"}";
+
+        wireMockServer.stubFor(
+                get(urlEqualTo("/retry-503"))
+                        .inScenario("Wikipedia retry")
+                        .whenScenarioStateIs("Started")
+                        .willReturn(aResponse().withStatus(503))
+                        .willSetStateTo("Success")
+        );
+
+        wireMockServer.stubFor(
+                get(urlEqualTo("/retry-503"))
+                        .inScenario("Wikipedia retry")
+                        .whenScenarioStateIs("Success")
+                        .willReturn(
+                                aResponse()
+                                        .withStatus(200)
+                                        .withHeader("Content-Type", "application/json")
+                                        .withBody(body)
+                        )
+        );
+
+        ResponseEntity<String> response =
+                wikipediaClient.get("/retry-503");
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals(body, response.getBody());
+
+        wireMockServer.verify(
+                2,
+                getRequestedFor(urlEqualTo("/retry-503"))
+        );
+    }
+
+    @Test
+    void shouldRetryWhenWikipediaReturns429() {
+        String body = "{\"query\":\"Wikipedia\"}";
+
+        wireMockServer.stubFor(
+                get(urlEqualTo("/retry-429"))
+                        .inScenario("Wikipedia rate limit")
+                        .whenScenarioStateIs("Started")
+                        .willReturn(aResponse().withStatus(429))
+                        .willSetStateTo("Success")
+        );
+
+        wireMockServer.stubFor(
+                get(urlEqualTo("/retry-429"))
+                        .inScenario("Wikipedia rate limit")
+                        .whenScenarioStateIs("Success")
+                        .willReturn(
+                                aResponse()
+                                        .withStatus(200)
+                                        .withHeader("Content-Type", "application/json")
+                                        .withBody(body)
+                        )
+        );
+
+        ResponseEntity<String> response =
+                wikipediaClient.get("/retry-429");
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals(body, response.getBody());
+
+        wireMockServer.verify(
+                2,
+                getRequestedFor(urlEqualTo("/retry-429"))
+        );
+    }
+
+    @Test
+    void shouldRetryOnInternalServerError500() {
+        wireMockServer.stubFor(
+                get(urlEqualTo("/w/api.php?action=error"))
+                        .willReturn(serverError())
+        );
+
+        assertThrows(
+                WikipediaUnavailableException.class,
+                () -> wikipediaClient.get("/w/api.php?action=error")
+        );
+
+        wireMockServer.verify(
+                3,
+                getRequestedFor(urlEqualTo("/w/api.php?action=error"))
+        );
+    }
 }

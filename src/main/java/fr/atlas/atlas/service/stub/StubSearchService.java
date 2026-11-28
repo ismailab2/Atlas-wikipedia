@@ -14,6 +14,11 @@ import java.util.Locale;
 public class StubSearchService implements SearchService {
 
 	@Override
+	public SearchResponse suggest(String query, int limit) {
+		return search(query, limit);
+	}
+
+	@Override
 	public SearchResponse search(String query, int limit) {
 		String needle = query.toLowerCase(Locale.ROOT);
 		return new SearchResponse(StubData.ARTICLES.values().stream()

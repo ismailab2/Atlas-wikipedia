@@ -226,28 +226,42 @@ $('panel-close').addEventListener('click', () => {
 const input = $('search-input');
 const suggestions = $('suggestions');
 let searchTimer;
-let lastQuery = '';
+let searchVersion = 0;
+
+function hideSuggestions() {
+	clearTimeout(searchTimer);
+	// Une réponse réseau encore en route ne doit pas rouvrir la liste.
+	searchVersion++;
+	suggestions.hidden = true;
+	input.setAttribute('aria-expanded', 'false');
+	input.removeAttribute('aria-activedescendant');
+	for (const item of suggestions.querySelectorAll('[role="option"]')) {
+		item.classList.remove('active');
+		item.setAttribute('aria-selected', 'false');
+	}
+}
 
 input.addEventListener('input', () => {
-	clearTimeout(searchTimer);
+	hideSuggestions();
 	const query = input.value.trim();
 	if (query.length < 2) {
-		suggestions.hidden = true;
 		return;
 	}
-	searchTimer = setTimeout(() => search(query), 600);
+	const version = searchVersion;
+	searchTimer = setTimeout(() => search(query, version), 600);
 });
 
-async function search(query) {
-	lastQuery = query;
+async function search(query, version) {
 	try {
 		const { results } = await api.search(query);
-		if (query !== lastQuery) {
-			return; // une recherche plus récente est en cours
+		if (version !== searchVersion) {
+			return; // la saisie a changé ou les suggestions ont été fermées
 		}
 		renderSuggestions(results);
 	} catch (error) {
-		showError(error);
+		if (version === searchVersion) {
+			showError(error);
+		}
 	}
 }
 
@@ -261,8 +275,10 @@ function renderSuggestions(results) {
 	}
 	for (const result of results) {
 		const item = document.createElement('li');
+		item.id = `suggestion-${suggestions.children.length}`;
 		item.setAttribute('role', 'option');
 		item.setAttribute('aria-label', result.title);
+		item.setAttribute('aria-selected', 'false');
 		const title = document.createElement('span');
 		title.className = 'title';
 		title.textContent = result.title;
@@ -274,26 +290,78 @@ function renderSuggestions(results) {
 		suggestions.append(item);
 	}
 	suggestions.hidden = false;
+	input.setAttribute('aria-expanded', 'true');
 }
 
 function chooseSuggestion(result) {
-	suggestions.hidden = true;
+	hideSuggestions();
 	input.value = result.title;
 	startFrom(result.pageId);
 }
 
 input.addEventListener('keydown', (event) => {
-	if (event.key === 'Escape') {
-		suggestions.hidden = true;
+	// Ne pas interrompre la composition d'un caractère avec un clavier multilingue.
+	if (event.isComposing) {
+		return;
 	}
+	if (event.key === 'Escape' || event.key === 'Tab') {
+		hideSuggestions();
+		return;
+	}
+	if (suggestions.hidden) {
+		return;
+	}
+	const items = suggestions.querySelectorAll('[role="option"]');
+	if (items.length === 0) {
+		return;
+	}
+
+	let selectedIndex = -1; // -1 signifie qu'aucune suggestion n'est sélectionnée.
+	for (let index = 0; index < items.length; index++) {
+		if (items[index].classList.contains('active')) {
+			selectedIndex = index;
+			break;
+		}
+	}
+
+	if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+		// Les flèches déplacent la sélection, sans déplacer le curseur dans le texte.
+		event.preventDefault();
+		let nextIndex = selectedIndex;
+
+		if (event.key === 'ArrowDown') {
+			nextIndex++;
+			if (nextIndex >= items.length) {
+				nextIndex = 0;
+			}
+		} else {
+			nextIndex--;
+			if (nextIndex < 0) {
+				nextIndex = items.length - 1;
+			}
+		}
+
+		for (let index = 0; index < items.length; index++) {
+			const isSelected = index === nextIndex;
+			items[index].classList.toggle('active', isSelected);
+			items[index].setAttribute('aria-selected', String(isSelected));
+		}
+		input.setAttribute('aria-activedescendant', items[nextIndex].id);
+		items[nextIndex].scrollIntoView({ block: 'nearest' });
+	}
+
 	if (event.key === 'Enter') {
-		suggestions.querySelector('li[role="option"]')?.click();
+		event.preventDefault();
+		if (selectedIndex === -1) {
+			selectedIndex = 0;
+		}
+		items[selectedIndex].click();
 	}
 });
 
 document.addEventListener('click', (event) => {
 	if (!event.target.closest('.search')) {
-		suggestions.hidden = true;
+		hideSuggestions();
 	}
 });
 

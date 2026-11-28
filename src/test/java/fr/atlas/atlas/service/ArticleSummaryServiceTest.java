@@ -16,6 +16,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import static com.github.tomakehurst.wiremock.client.WireMock.badRequest;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.notFound;
+import static org.mockito.Mockito.never;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -203,7 +207,6 @@ class ArticleSummaryServiceTest {
         moteur.applySummary("description", "Ancien résumé", null, null, null,
                 Instant.now().minus(60, ChronoUnit.DAYS));
         when(articleRepository.findById(MOTEUR)).thenReturn(Optional.of(moteur));
-        when(verificationService.verify(MOTEUR)).thenReturn(new WikiPage(MOTEUR, "Moteur", false));
         wikipedia.stubFor(get(urlEqualTo(SUMMARY_MOTEUR)).willReturn(serviceUnavailable()));
 
         SummaryResponse summary = service.getSummary(MOTEUR);
@@ -232,6 +235,70 @@ class ArticleSummaryServiceTest {
 
         assertEquals(1377936, summary.pageId());
         assertEquals("États-Unis", summary.title());
+    }
+    @Test
+    void wikipediaIndisponibleAvecCacheSansResumeRenvoieWikipediaUnavailable() {
+        Article article = new Article(MOTEUR, "Moteur", false);
+        article.applySummary(
+                null,
+                null,
+                null,
+                null,
+                null,
+                Instant.now().minus(60, ChronoUnit.DAYS)
+        );
+
+        when(articleRepository.findById(MOTEUR)).thenReturn(Optional.of(article));
+
+        wikipedia.stubFor(get(urlEqualTo(SUMMARY_MOTEUR))
+                .willReturn(serviceUnavailable()));
+
+        assertThrows(
+                WikipediaUnavailableException.class,
+                () -> service.getSummary(MOTEUR)
+        );
+    }
+
+    @Test
+    void unArticleConnuNAppelleWikipediaQuUneFois() {
+        Article moteur = new Article(MOTEUR, "Moteur", false);
+        moteur.applySummary(null, "Ancien résumé", null, null, null, Instant.now().minus(40, ChronoUnit.DAYS));
+        when(articleRepository.findById(MOTEUR)).thenReturn(Optional.of(moteur));
+        when(articleRepository.save(any(Article.class))).then(returnsFirstArg());
+        wikipedia.stubFor(get(urlEqualTo(SUMMARY_MOTEUR)).willReturn(okJson("""
+                { "type": "standard", "title": "Moteur", "pageid": 43029, "extract": "Nouveau résumé" }""")));
+
+        SummaryResponse summary = service.getSummary(MOTEUR);
+
+        assertEquals("Nouveau résumé", summary.extract());
+        verify(verificationService, never()).verify(MOTEUR);
+        wikipedia.verify(1, getRequestedFor(anyUrl()));
+    }
+
+    @Test
+    void unTitreObsoleteRepasseParLaVerification() {
+        when(articleRepository.findById(MOTEUR))
+                .thenReturn(Optional.of(new Article(MOTEUR, "Ancien titre", false)))
+                .thenReturn(Optional.of(new Article(MOTEUR, "Moteur", false)));
+        when(articleRepository.save(any(Article.class))).then(returnsFirstArg());
+        when(verificationService.verify(MOTEUR)).thenReturn(new WikiPage(MOTEUR, "Moteur", false));
+        wikipedia.stubFor(get(urlEqualTo("/api/rest_v1/page/summary/Ancien%20titre")).willReturn(notFound()));
+        wikipedia.stubFor(get(urlEqualTo(SUMMARY_MOTEUR)).willReturn(okJson("""
+                { "type": "standard", "title": "Moteur", "pageid": 43029, "extract": "Un moteur..." }""")));
+
+        SummaryResponse summary = service.getSummary(MOTEUR);
+
+        assertEquals("Moteur", summary.title());
+        assertEquals("Un moteur...", summary.extract());
+    }
+
+    @Test
+    void uneRequeteRefuseeParWikipediaEstUneErreurInterne() {
+        when(articleRepository.findById(MOTEUR)).thenReturn(Optional.empty());
+        when(verificationService.verify(MOTEUR)).thenReturn(new WikiPage(MOTEUR, "Moteur", false));
+        wikipedia.stubFor(get(urlEqualTo(SUMMARY_MOTEUR)).willReturn(badRequest()));
+
+        assertThrows(IllegalStateException.class, () -> service.getSummary(MOTEUR));
     }
 
 }
