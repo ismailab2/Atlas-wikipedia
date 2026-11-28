@@ -3,9 +3,7 @@ package  fr.atlas.atlas.client;
 import fr.atlas.atlas.config.WikipediaProperties;
 import fr.atlas.atlas.config.WikipediaHttpConfiguration;
 import fr.atlas.atlas.exception.WikipediaUnavailableException;
-import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.json.JsonMapper;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
@@ -47,9 +45,7 @@ class WikipediaClientTest {
         properties.setUserAgent("Atlas/0.0.1");
 
         RestClient restClient = new WikipediaHttpConfiguration().wikipediaRestClient(properties);
-        ObjectMapper mapper = JsonMapper.builder()
-        .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
-        .build();
+        ObjectMapper mapper = new ObjectMapper();   // comme le bean de JacksonConfiguration
         wikipediaClient = new WikipediaClient(restClient, mapper);
     }
 
@@ -140,9 +136,7 @@ class WikipediaClientTest {
         RestClient timeoutRestClient =
                 new WikipediaHttpConfiguration()
                         .wikipediaRestClient(timeoutProperties);
-        ObjectMapper mapper = JsonMapper.builder()
-        .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
-        .build();
+        ObjectMapper mapper = new ObjectMapper();   // comme le bean de JacksonConfiguration
         WikipediaClient timeoutClient =
                 new WikipediaClient(timeoutRestClient, mapper);
 
@@ -164,9 +158,7 @@ class WikipediaClientTest {
         properties.setReadTimeout(Duration.ofSeconds(1));
         properties.setUserAgent("Atlas/0.0.1");
 
-        ObjectMapper mapper = JsonMapper.builder()
-                .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
-                .build();
+        ObjectMapper mapper = new ObjectMapper();   // comme le bean de JacksonConfiguration
         return new WikipediaClient(new WikipediaHttpConfiguration().wikipediaRestClient(properties), mapper);
     }
 
@@ -186,7 +178,9 @@ class WikipediaClientTest {
                         .withQueryParam("generator", equalTo("links"))
                         .withQueryParam("gplnamespace", equalTo("0"))
                         .willReturn(json("""
-                                {"batchcomplete": true, "query": {"pages": [
+                                {"batchcomplete": true, "query": {
+                                  "redirects": [{"from": "Tour Eifel", "to": "Tour Eiffel"}],
+                                  "pages": [
                                   {"pageid": 10, "ns": 0, "title": "Tour Eiffel"},
                                   {"pageid": 11, "ns": 0, "title": "Paris (homonymie)", "pageprops": {"disambiguation": ""}},
                                   {"ns": 0, "title": "Lien rouge", "missing": true},

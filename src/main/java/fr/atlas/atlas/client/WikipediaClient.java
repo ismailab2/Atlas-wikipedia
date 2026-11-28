@@ -1,5 +1,6 @@
 package fr.atlas.atlas.client;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import fr.atlas.atlas.exception.WikipediaUnavailableException;
@@ -141,9 +142,12 @@ public class WikipediaClient {
         return p.pageid() != null && !Boolean.TRUE.equals(p.missing()) && (p.ns() == null || p.ns() == 0);
     }
 
-    /** Forme du JSON brut (formatversion=2). Interne au client. */
+    /** Forme du JSON brut (formatversion=2). Interne au client : les autres champs (redirects, limits...) sont ignorés. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
     record WikiLinksPayload(@JsonProperty("continue") Map<String, String> next, Query query) {
+        @JsonIgnoreProperties(ignoreUnknown = true)
         record Query(List<Page> pages) {}
+        @JsonIgnoreProperties(ignoreUnknown = true)
         record Page(Long pageid, Integer ns, String title, Boolean missing, Map<String, Object> pageprops) {}
     }
 }
