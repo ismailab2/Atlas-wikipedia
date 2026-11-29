@@ -33,6 +33,7 @@ class ArticleBatchRepositoryTest {
 				.containsExactlyInAnyOrder(
 						tuple(2277L, "Oxygène", false),
 						tuple(1092021L, "Moteur (homonymie)", true));
+		assertThat(articles.findById(2277L).orElseThrow().getArticleFetchedAt()).isNotNull();
 	}
 
 	@Test
@@ -43,7 +44,6 @@ class ArticleBatchRepositoryTest {
 		articles.saveAndFlush(moteur);
 
 		articles.upsertAll(List.of(new DiscoveredArticle(43029, "Moteur (mécanique)", false)));
-		entityManager.clear();
 
 		Article reloaded = articles.findById(43029L).orElseThrow();
 		assertThat(reloaded.getTitle()).isEqualTo("Moteur (mécanique)");

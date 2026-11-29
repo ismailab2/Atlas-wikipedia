@@ -72,7 +72,8 @@ class ArticleVerificationServiceTest {
         properties.setReadTimeout(Duration.ofSeconds(2));
         properties.setUserAgent("Atlas-test");
 
-        WikipediaClient client = new WikipediaClient(new WikipediaHttpConfiguration().wikipediaRestClient(properties), new ObjectMapper());
+        WikipediaClient client = new WikipediaClient(
+                new WikipediaHttpConfiguration().wikipediaRestClient(properties), new ObjectMapper());
         service = new ArticleVerificationService(client, new ObjectMapper(), articleRepository, redirectRepository);
     }
 
@@ -98,6 +99,36 @@ class ArticleVerificationServiceTest {
     }
 
     @Test
+    void unArticleRecemmentVerifieEstLuDansLeCacheSansAppelerWikipedia() {
+        Article article = new Article(43029, "Moteur", false);
+        article.markArticleFetched(Instant.now());
+        when(articleRepository.findById(43029L)).thenReturn(Optional.of(article));
+
+        WikiPage page = service.verify(43029);
+
+        assertEquals("Moteur", page.title());
+        verify(articleRepository, never()).upsertAll(any());
+        wikipedia.verify(0, getRequestedFor(anyUrl()));
+    }
+
+    @Test
+    void unArticleVerifieIlYAPlusDeTrenteJoursEstRafraichi() {
+        Article article = new Article(43029, "Ancien titre", false);
+        article.markArticleFetched(Instant.now().minus(Duration.ofDays(31)));
+        when(articleRepository.findById(43029L)).thenReturn(Optional.of(article));
+        wikipedia.stubFor(get(urlPathEqualTo(API)).withQueryParam("pageids", equalTo("43029"))
+                .willReturn(okJson("""
+                        {"query":{"pages":[{"pageid":43029,"title":"Moteur"}]}}
+                        """)));
+
+        WikiPage page = service.verify(43029);
+
+        assertEquals("Moteur", page.title());
+        verify(articleRepository).upsertAll(List.of(new DiscoveredArticle(43029, "Moteur", false)));
+        wikipedia.verify(1, getRequestedFor(urlPathEqualTo(API)));
+    }
+
+    @Test
     void uneRedirectionMeneAuVraiArticleEtEstEnregistree() {
         wikipedia.stubFor(get(urlPathEqualTo(API)).withQueryParam("titles", equalTo("USA"))
                 .willReturn(okJson("""
@@ -119,10 +150,12 @@ class ArticleVerificationServiceTest {
 
     @Test
     void uneRedirectionRecenteEnBaseEviteLAppelAWikipedia() {
+        Article target = new Article(ETATS_UNIS, "États-Unis", false);
+        target.markArticleFetched(Instant.now());
         when(redirectRepository.findById("USA"))
                 .thenReturn(Optional.of(new Redirect("USA", ETATS_UNIS, Instant.now())));
         when(articleRepository.findById(ETATS_UNIS))
-                .thenReturn(Optional.of(new Article(ETATS_UNIS, "États-Unis", false)));
+                .thenReturn(Optional.of(target));
 
         WikiPage page = service.verifyTitle("USA");
 

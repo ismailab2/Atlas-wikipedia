@@ -10,6 +10,7 @@ import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
 
 import java.time.Instant;
+import java.time.Duration;
 import java.util.Objects;
 
 /**
@@ -51,6 +52,10 @@ public class Article {
 	@Column(name = "last_modified_at")
 	private Instant lastModifiedAt;
 
+	/** Date de récupération des informations de référence de l'article sur Wikipédia. */
+	@Column(name = "article_fetched_at")
+	private Instant articleFetchedAt;
+
 	/** Vide tant que les liens de l'article n'ont jamais été récupérés. */
 	@Column(name = "links_fetched_at")
 	private Instant linksFetchedAt;
@@ -67,6 +72,7 @@ public class Article {
 		this.pageId = pageId;
 		this.title = Objects.requireNonNull(title, "title");
 		this.disambiguation = disambiguation;
+		this.articleFetchedAt = Instant.now();
 	}
 
 	/** L'article a été renommé sur Wikipédia : son {@code pageid} ne change pas, seul le titre change. */
@@ -92,8 +98,16 @@ public class Article {
 		this.linksFetchedAt = Objects.requireNonNull(fetchedAt, "fetchedAt");
 	}
 
+	public void markArticleFetched(Instant fetchedAt) {
+		this.articleFetchedAt = Objects.requireNonNull(fetchedAt, "fetchedAt");
+	}
+
 	public boolean isExplored() {
 		return linksFetchedAt != null;
+	}
+
+	public boolean hasFreshArticleData(Instant now, Duration ttl) {
+		return articleFetchedAt != null && articleFetchedAt.plus(ttl).isAfter(now);
 	}
 
 	@Override
