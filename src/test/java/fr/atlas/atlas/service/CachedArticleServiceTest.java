@@ -1,0 +1,131 @@
+package fr.atlas.atlas.service;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import fr.atlas.atlas.client.WikiPage;
+import fr.atlas.atlas.client.WikipediaClient;
+import fr.atlas.atlas.dto.LinksResponse;
+import fr.atlas.atlas.dto.LinkDto;
+import fr.atlas.atlas.persistence.entity.Article;
+import fr.atlas.atlas.persistence.entity.Redirect;
+import fr.atlas.atlas.persistence.repository.ArticleBatchRepository.DiscoveredArticle;
+import fr.atlas.atlas.persistence.repository.ArticleRepository;
+import fr.atlas.atlas.persistence.repository.LinkRepository;
+import fr.atlas.atlas.persistence.repository.RedirectRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.ResponseEntity;
+
+import java.time.Instant;
+import java.time.Duration;
+import java.util.List;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class CachedArticleServiceTest {
+
+	private static final long MOTEUR = 43029;
+	private static final long DIESEL = 49492;
+
+	@Mock
+	private ArticleSummaryService summaryService;
+	@Mock
+	private ArticleVerificationService verificationService;
+	@Mock
+	private WikipediaClient wikipediaClient;
+	@Mock
+	private ArticleRepository articleRepository;
+	@Mock
+	private LinkRepository linkRepository;
+	@Mock
+	private RedirectRepository redirectRepository;
+
+	private CachedArticleService service;
+	private Article moteur;
+	private Article diesel;
+	private Article oxygene;
+
+	@BeforeEach
+	void setUp() {
+		service = new CachedArticleService(summaryService, verificationService, wikipediaClient,
+				new ObjectMapper(), articleRepository, linkRepository, redirectRepository);
+		moteur = new Article(MOTEUR, "Moteur", false);
+		diesel = new Article(DIESEL, "Moteur Diesel", false);
+		oxygene = new Article(2277, "Oxygène", true);
+		when(verificationService.requireExplorable(MOTEUR)).thenReturn(new WikiPage(MOTEUR, "Moteur", false));
+	}
+
+	@Test
+	void reutiliseLesLiensFraisSansAppelerWikipedia() {
+		Instant now = Instant.now();
+		moteur.markArticleFetched(now);
+		moteur.markLinksFetched(now);
+		when(articleRepository.findById(MOTEUR)).thenReturn(Optional.of(moteur));
+		when(articleRepository.findLinkTargets(MOTEUR)).thenReturn(List.of(diesel));
+
+		LinksResponse response = service.getLinks(MOTEUR);
+
+		assertThat(response.fromCache()).isTrue();
+		assertThat(response.links()).extracting(LinkDto::pageId).containsExactly(DIESEL);
+		verify(wikipediaClient, never()).get(anyString(), any(Object[].class));
+	}
+
+	@Test
+	void recupereEtSynchroniseLesArticlesLiensEtRedirectionsPuisReutiliseLeCache() {
+		when(articleRepository.findById(MOTEUR)).thenReturn(Optional.of(moteur));
+		when(articleRepository.findLinkTargets(MOTEUR)).thenReturn(List.of(diesel));
+		when(wikipediaClient.get(anyString(), any(Object[].class))).thenReturn(ResponseEntity.ok("""
+				{"query":{"pages":[{"pageid":49492,"title":"Moteur Diesel"}],
+				"redirects":[{"from":"Moteur diesel","to":"Moteur Diesel"}]}}
+				"""));
+		when(redirectRepository.findById("Moteur diesel")).thenReturn(Optional.empty());
+		when(redirectRepository.save(any(Redirect.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+		LinksResponse firstResponse = service.getLinks(MOTEUR);
+		LinksResponse secondResponse = service.getLinks(MOTEUR);
+
+		assertThat(firstResponse.fromCache()).isFalse();
+		assertThat(firstResponse.links()).extracting(LinkDto::pageId).containsExactly(DIESEL);
+		assertThat(secondResponse.fromCache()).isTrue();
+		verify(articleRepository).upsertAll(List.of(new DiscoveredArticle(DIESEL, "Moteur Diesel", false)));
+		verify(linkRepository).deleteAllBySourcePageId(MOTEUR);
+		verify(linkRepository).insertIgnoringDuplicates(MOTEUR, List.of(DIESEL));
+		verify(redirectRepository).save(any(Redirect.class));
+		verify(wikipediaClient).get(anyString(), any(Object[].class));
+	}
+
+	@Test
+	void suitLaPaginationEtDedoublonneLesCiblesAvantInsertionParLot() {
+		moteur.markLinksFetched(Instant.now().minus(Duration.ofDays(31)));
+		when(articleRepository.findById(MOTEUR)).thenReturn(Optional.of(moteur));
+		when(articleRepository.findLinkTargets(MOTEUR)).thenReturn(List.of(diesel, oxygene));
+		when(wikipediaClient.get(anyString(), any(Object[].class))).thenReturn(
+				ResponseEntity.ok("""
+						{"continue":{"gplcontinue":"43029|0|Moteur Diesel","continue":"gplcontinue||"},
+						 "query":{"pages":[{"pageid":49492,"title":"Moteur Diesel"}]}}
+						"""),
+				ResponseEntity.ok("""
+						{"batchcomplete":true,"query":{"pages":[
+						 {"pageid":49492,"title":"Moteur Diesel"},
+						 {"pageid":2277,"title":"Oxygène","pageprops":{"disambiguation":""}}]}}
+						"""));
+
+		LinksResponse response = service.getLinks(MOTEUR);
+
+		assertThat(response.links()).extracting(LinkDto::pageId).containsExactly(DIESEL, 2277L);
+		ArgumentCaptor<java.util.Collection<Long>> targetIds = ArgumentCaptor.forClass(java.util.Collection.class);
+		verify(linkRepository).insertIgnoringDuplicates(org.mockito.ArgumentMatchers.eq(MOTEUR), targetIds.capture());
+		assertThat(targetIds.getValue()).containsExactly(DIESEL, 2277L);
+		verify(wikipediaClient, org.mockito.Mockito.times(2)).get(anyString(), any(Object[].class));
+	}
+}

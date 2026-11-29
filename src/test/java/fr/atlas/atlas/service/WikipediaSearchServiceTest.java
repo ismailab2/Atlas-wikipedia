@@ -1,10 +1,11 @@
 package fr.atlas.atlas.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import fr.atlas.atlas.client.WikiPage;
 import fr.atlas.atlas.client.WikipediaClient;
 import fr.atlas.atlas.dto.SearchResponse;
+import fr.atlas.atlas.exception.ArticleNotFoundException;
 import fr.atlas.atlas.exception.WikipediaUnavailableException;
-
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -12,8 +13,15 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.ResponseEntity;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class WikipediaSearchServiceTest {
@@ -21,191 +29,60 @@ class WikipediaSearchServiceTest {
     @Mock
     private WikipediaClient wikipediaClient;
 
+    @Mock
+    private ArticleVerificationService verificationService;
+
     private WikipediaSearchService searchService;
 
     @BeforeEach
     void setUp() {
         searchService = new WikipediaSearchService(
                 wikipediaClient,
-                new ObjectMapper()
-        );
+                new ObjectMapper(),
+                verificationService);
     }
 
-    
     @Test
-    void rechercheReussieRetourneLeTitreCanoniqueEtLePageId() {
-        String json = """
-                {
-                "query": {
-                    "pages": {
-                    "123": {
-                        "pageid": 123,
-                        "title": "Java"
-                    }
-                    }
-                }
-                }
-                """;
+    void rechercheExacteRetourneLeTitreCanoniqueSansAppelerDirectementWikipedia() {
+        when(verificationService.verifyTitle("J.-J. Rousseau"))
+                .thenReturn(new WikiPage(1607, "Jean-Jacques Rousseau", false));
 
-        when(wikipediaClient.get(anyString(), any(Object[].class)))
-                .thenReturn(ResponseEntity.ok(json));
-
-        SearchResponse response = searchService.search("Java", 10);
+        SearchResponse response = searchService.search("J.-J. Rousseau", 10);
 
         assertEquals(1, response.results().size());
-        assertEquals(123, response.results().get(0).pageId());
-        assertEquals("Java", response.results().get(0).title());
+        assertEquals(1607, response.results().get(0).pageId());
+        assertEquals("Jean-Jacques Rousseau", response.results().get(0).title());
+        assertFalse(response.results().get(0).disambiguation());
+        verify(wikipediaClient, never()).get(anyString(), any(Object[].class));
     }
 
-
     @Test
-    void rechercheSansResultatRetourneUneListeVide() {
-        String json = """
-                {
-                  "query": {
-                    "pages": {}
-                  }
-                }
-                """;
-
-        when(wikipediaClient.get(anyString(), any(Object[].class)))
-                .thenReturn(ResponseEntity.ok(json));
+    void rechercheExacteSansResultatRetourneUneListeVide() {
+        when(verificationService.verifyTitle("TitreInexistant"))
+                .thenThrow(new ArticleNotFoundException("TitreInexistant"));
 
         SearchResponse response = searchService.search("TitreInexistant", 10);
 
-        assertNotNull(response);
         assertTrue(response.results().isEmpty());
     }
 
     @Test
-    void rechercheAvecEspacesEtCaracteresSpeciauxTransmetLeTitre() {
-        String query = "Jean-Jacques Rousseau & Économie";
+    void rechercheExacteLaisseRemonterUneIndisponibiliteDeWikipedia() {
+        when(verificationService.verifyTitle("Mercure"))
+                .thenThrow(new WikipediaUnavailableException(new RuntimeException("Connexion impossible")));
 
-        String json = """
-                {
-                  "query": {
-                    "pages": {
-                      "456": {
-                        "pageid": 456,
-                        "title": "Jean-Jacques Rousseau"
-                      }
-                    }
-                  }
-                }
-                """;
-
-        when(wikipediaClient.get(anyString(), any(Object[].class)))
-                .thenReturn(ResponseEntity.ok(json));
-
-        SearchResponse response = searchService.search(query, 10);
-
-        assertEquals(1, response.results().size());
-        assertEquals(456, response.results().get(0).pageId());
-        assertEquals(
-                "Jean-Jacques Rousseau",
-                response.results().get(0).title()
-        );
-
-        verify(wikipediaClient).get(contains("titles={query}"), eq(query));   
+        assertThrows(WikipediaUnavailableException.class, () -> searchService.search("Mercure", 10));
     }
 
     @Test
-    void rechercheIdentifieUnePageHomonymie() {
-        String json = """
-                {
-                  "query": {
-                    "pages": {
-                      "123": {
-                        "pageid": 123,
-                        "title": "Mercure",
-                        "pageprops": {
-                          "disambiguation": ""
-                        }
-                      }
-                    }
-                  }
-                }
-                """;
-
+    void suggestionsRestentDesRequetesEnTempsReel() {
         when(wikipediaClient.get(anyString(), any(Object[].class)))
-                .thenReturn(ResponseEntity.ok(json));
+                .thenReturn(ResponseEntity.ok("{\"query\":{\"pages\":{}}}"));
 
-        SearchResponse response = searchService.search("Mercure", 10);
+        SearchResponse response = searchService.suggest("mot", 10);
 
-        assertEquals(1, response.results().size());
-        assertTrue(response.results().get(0).disambiguation());
+        assertTrue(response.results().isEmpty());
+        verify(wikipediaClient).get(anyString(), any(Object[].class));
+        verify(verificationService, never()).verifyTitle("mot");
     }
-
-    @Test
-    void rechercheIdentifieUnePageNormale() {
-        String json = """
-                {
-                  "query": {
-                    "pages": {
-                      "456": {
-                        "pageid": 456,
-                        "title": "Mercure (planète)"
-                      }
-                    }
-                  }
-                }
-                """;
-
-        when(wikipediaClient.get(anyString(), any(Object[].class)))
-                .thenReturn(ResponseEntity.ok(json));
-
-        SearchResponse response = searchService.search("Mercure", 10);
-
-        assertEquals(1, response.results().size());
-        assertFalse(response.results().get(0).disambiguation());
-    }
-
-    @Test
-    void erreurDeCommunicationRemonteException() {
-        when(wikipediaClient.get(anyString(), any(Object[].class)))
-                .thenThrow(new WikipediaUnavailableException(
-                        new RuntimeException("Connexion impossible")
-                ));
-
-        assertThrows(
-                WikipediaUnavailableException.class,
-                () -> searchService.search("Mercure", 10)
-        );
-    }
-
-    @Test
-    void rechercheAvecRedirectionRetourneLeTitreCanonique() {
-        String json = """
-                {
-                "query": {
-                    "redirects": [
-                    {
-                        "from": "J.-J. Rousseau",
-                        "to": "Jean-Jacques Rousseau"
-                    }
-                    ],
-                    "pages": {
-                    "1607": {
-                        "pageid": 1607,
-                        "title": "Jean-Jacques Rousseau"
-                    }
-                    }
-                }
-                }
-                """;
-
-        when(wikipediaClient.get(anyString(), any(Object[].class)))
-                .thenReturn(ResponseEntity.ok(json));
-
-        SearchResponse response =
-                searchService.search("J.-J. Rousseau", 10);
-
-        assertEquals(1, response.results().size());
-        assertEquals(1607, response.results().get(0).pageId());
-        assertEquals(
-                "Jean-Jacques Rousseau",
-                response.results().get(0).title()
-        );
-    }
-
 }

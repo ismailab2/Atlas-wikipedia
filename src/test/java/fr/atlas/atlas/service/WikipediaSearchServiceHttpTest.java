@@ -8,6 +8,11 @@ import fr.atlas.atlas.config.WikipediaHttpConfiguration;
 import fr.atlas.atlas.config.WikipediaProperties;
 import fr.atlas.atlas.dto.SearchResponse;
 import fr.atlas.atlas.exception.WikipediaUnavailableException;
+import fr.atlas.atlas.persistence.entity.Article;
+import fr.atlas.atlas.persistence.entity.Redirect;
+import fr.atlas.atlas.persistence.repository.ArticleBatchRepository.DiscoveredArticle;
+import fr.atlas.atlas.persistence.repository.ArticleRepository;
+import fr.atlas.atlas.persistence.repository.RedirectRepository;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -18,6 +23,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.web.client.RestClient;
 
 import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
@@ -26,10 +34,17 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class WikipediaSearchServiceHttpTest {
     private WireMockServer wireMockServer;
     private WikipediaSearchService searchService;
+    private ArticleRepository articleRepository;
+    private RedirectRepository redirectRepository;
 
     @BeforeEach
     void setUp() {
@@ -53,9 +68,17 @@ class WikipediaSearchServiceHttpTest {
         WikipediaClient wikipediaClient =
                 new WikipediaClient(restClient, new ObjectMapper());
 
+        articleRepository = mock(ArticleRepository.class);
+        redirectRepository = mock(RedirectRepository.class);
+        ArticleVerificationService verificationService = new ArticleVerificationService(
+                wikipediaClient,
+                new ObjectMapper(),
+                articleRepository,
+                redirectRepository);
         searchService = new WikipediaSearchService(
                 wikipediaClient,
-                new ObjectMapper()
+                new ObjectMapper(),
+                verificationService
         );
     }
 
@@ -133,6 +156,78 @@ class WikipediaSearchServiceHttpTest {
     }
 
     @Test
+    void suggestionsRestentEnTempsReelMemeSiUnArticleExactEstEnCache() {
+        Article cached = new Article(43029, "Mot", false);
+        cached.markArticleFetched(Instant.now());
+        when(articleRepository.findByTitle("Mot")).thenReturn(Optional.of(cached));
+        wireMockServer.stubFor(get(urlPathEqualTo("/w/api.php"))
+                .withQueryParam("generator", equalTo("prefixsearch"))
+                .withQueryParam("gpssearch", equalTo("Mot"))
+                .willReturn(okJson("{\"query\":{\"pages\":{}}}")));
+
+        SearchResponse response = searchService.suggest("Mot", 10);
+
+        assertTrue(response.results().isEmpty());
+        wireMockServer.verify(1, getRequestedFor(urlPathEqualTo("/w/api.php"))
+                .withQueryParam("generator", equalTo("prefixsearch")));
+        verify(articleRepository, never()).findByTitle("Mot");
+    }
+
+    @Test
+    void rechercheExacteLitUnArticleFraisSansAppelerWikipedia() {
+        Article cached = new Article(2016, "Mercure", true);
+        cached.markArticleFetched(Instant.now());
+        when(articleRepository.findByTitle("Mercure")).thenReturn(Optional.of(cached));
+
+        SearchResponse response = searchService.search("Mercure", 10);
+
+        assertEquals(1, response.results().size());
+        assertEquals(2016, response.results().get(0).pageId());
+        assertEquals("Mercure", response.results().get(0).title());
+        assertTrue(response.results().get(0).disambiguation());
+        wireMockServer.verify(0, getRequestedFor(anyUrl()));
+        verify(articleRepository, never()).upsertAll(any());
+    }
+
+    @Test
+    void rechercheExacteSuitUneRedirectionFraicheEnCacheSansAppelerWikipedia() {
+        Article target = new Article(1377936, "États-Unis", false);
+        target.markArticleFetched(Instant.now());
+        when(redirectRepository.findById("USA"))
+                .thenReturn(Optional.of(new Redirect("USA", 1377936, Instant.now())));
+        when(articleRepository.findById(1377936L)).thenReturn(Optional.of(target));
+
+        SearchResponse response = searchService.search("USA", 10);
+
+        assertEquals(1, response.results().size());
+        assertEquals(1377936, response.results().get(0).pageId());
+        assertEquals("États-Unis", response.results().get(0).title());
+        wireMockServer.verify(0, getRequestedFor(anyUrl()));
+    }
+
+    @Test
+    void rechercheExacteRafraichitUnArticleExpireEtLePersiste() {
+        Article cached = new Article(2016, "Mercure", false);
+        cached.markArticleFetched(Instant.now().minus(Duration.ofDays(31)));
+        when(articleRepository.findByTitle("Mercure")).thenReturn(Optional.of(cached));
+        wireMockServer.stubFor(get(urlPathEqualTo("/w/api.php"))
+                .withQueryParam("titles", equalTo("Mercure"))
+                .withQueryParam("formatversion", equalTo("2"))
+                .willReturn(okJson("""
+                        {"query":{"pages":[{"pageid":2016,"title":"Mercure",
+                        "pageprops":{"disambiguation":""}}]}}
+                        """)));
+
+        SearchResponse response = searchService.search("Mercure", 10);
+
+        assertEquals(1, response.results().size());
+        assertTrue(response.results().get(0).disambiguation());
+        wireMockServer.verify(1, getRequestedFor(urlPathEqualTo("/w/api.php"))
+                .withQueryParam("titles", equalTo("Mercure")));
+        verify(articleRepository).upsertAll(List.of(new DiscoveredArticle(2016, "Mercure", true)));
+    }
+
+    @Test
     void transmetCorrectementUnTitreAvecEspacesEtCaracteresSpeciaux() {
 
         String query = "Jean-Jacques Rousseau & Économie";
@@ -140,13 +235,11 @@ class WikipediaSearchServiceHttpTest {
         String json = """
                 {
                   "query": {
-                    "pages": {
-                      "456": {
+                    "pages": [{
                         "pageid": 456,
                         "title": "Jean-Jacques Rousseau",
                         "pageprops": {}
-                      }
-                    }
+                    }]
                   }
                 }
                 """;
@@ -157,9 +250,10 @@ class WikipediaSearchServiceHttpTest {
                             .withQueryParam("action", equalTo("query"))
                             .withQueryParam("titles", equalTo(query))
                             .withQueryParam("redirects", equalTo("1"))
-                            .withQueryParam("prop", equalTo("pageprops"))
+                            .withQueryParam("prop", equalTo("info|pageprops"))
                             .withQueryParam("ppprop", equalTo("disambiguation"))
                             .withQueryParam("format", equalTo("json"))
+                            .withQueryParam("formatversion", equalTo("2"))
                             .willReturn(
                                     aResponse()
                                             .withStatus(200)
@@ -202,13 +296,11 @@ class WikipediaSearchServiceHttpTest {
                         "to": "Jean-Jacques Rousseau"
                     }
                     ],
-                    "pages": {
-                    "456": {
+                    "pages": [{
                         "pageid": 456,
                         "title": "Jean-Jacques Rousseau",
                         "pageprops": {}
-                    }
-                    }
+                    }]
                 }
                 }
                 """;
@@ -235,6 +327,7 @@ class WikipediaSearchServiceHttpTest {
                 "Jean-Jacques Rousseau",
                 response.results().get(0).title()
         );
+        verify(redirectRepository).save(any(Redirect.class));
     }
 
     @Test
@@ -242,15 +335,13 @@ class WikipediaSearchServiceHttpTest {
         String json = """
                 {
                 "query": {
-                    "pages": {
-                    "789": {
+                    "pages": [{
                         "pageid": 789,
                         "title": "Mercure",
                         "pageprops": {
                         "disambiguation": ""
                         }
-                    }
-                    }
+                    }]
                 }
                 }
                 """;
@@ -280,13 +371,11 @@ class WikipediaSearchServiceHttpTest {
         String json = """
                 {
                 "query": {
-                    "pages": {
-                    "-1": {
+                    "pages": [{
                         "ns": 0,
                         "title": "Titre inexistant",
                         "missing": ""
-                    }
-                    }
+                    }]
                 }
                 }
                 """;

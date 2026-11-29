@@ -6,8 +6,10 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import fr.atlas.atlas.client.WikipediaClient;
+import fr.atlas.atlas.client.WikiPage;
 import fr.atlas.atlas.dto.SearchResponse;
 import fr.atlas.atlas.dto.SearchResult;
+import fr.atlas.atlas.exception.ArticleNotFoundException;
 import fr.atlas.atlas.exception.WikipediaUnavailableException;
 
 import org.springframework.http.ResponseEntity;
@@ -22,28 +24,31 @@ public class WikipediaSearchService implements SearchService {
 
     private final WikipediaClient wikipediaClient;
     private final ObjectMapper objectMapper;
+    private final ArticleVerificationService verificationService;
 
     public WikipediaSearchService(
             WikipediaClient wikipediaClient,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            ArticleVerificationService verificationService
     ) {
         this.wikipediaClient = wikipediaClient;
         this.objectMapper = objectMapper;
+        this.verificationService = verificationService;
     }
 
+    /** Exact-title lookup reuses article and redirect data through article verification. */
     @Override
     public SearchResponse search(String query, int limit) {
-
-        String uri = "?action=query"
-                + "&titles={query}"
-                + "&redirects=1"
-                + "&prop=pageprops"
-                + "&ppprop=disambiguation"
-                + "&format=json";
-
-        return fetchResults(uri, limit, query);
+        try {
+            WikiPage article = verificationService.verifyTitle(query);
+            return new SearchResponse(List.of(new SearchResult(
+                    article.pageId(), article.title(), null, null, article.disambiguation())));
+        } catch (ArticleNotFoundException exception) {
+            return new SearchResponse(List.of());
+        }
     }
 
+    /** Prefix suggestions remain live because their ranking and result set depend on the query. */
     @Override
     public SearchResponse suggest(String query, int limit) {
         String uri = "?action=query"
