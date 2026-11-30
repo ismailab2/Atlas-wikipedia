@@ -58,6 +58,7 @@ public class WikipediaSearchService implements SearchService {
                 + "&gpsnamespace=0"
                 + "&prop=pageprops"
                 + "&ppprop=disambiguation"
+                + "&redirects=1"
                 + "&format=json";
         return fetchResults(uri, limit, query, limit);
     }
