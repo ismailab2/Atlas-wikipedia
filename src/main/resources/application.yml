@@ -13,7 +13,7 @@ atlas:
     rest-base-url: ${WIKIPEDIA_REST_BASE_URL:https://fr.wikipedia.org/api/rest_v1}
     connect-timeout: ${WIKIPEDIA_CONNECT_TIMEOUT:3s}
     read-timeout: ${WIKIPEDIA_READ_TIMEOUT:5s}
-    user-agent: ${WIKIPEDIA_USER_AGENT:Atlas/0.0.1}
+    user-agent: "${WIKIPEDIA_USER_AGENT:Atlas/0.0.1 (said.toumert@etu.u-bordeaux.fr)}"
 
     retry:
       max-retries: ${WIKIPEDIA_MAX_RETRIES:2}
