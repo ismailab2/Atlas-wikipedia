@@ -66,7 +66,7 @@ class WikipediaSearchServiceHttpTest {
                         .wikipediaRestClient(properties);
 
         WikipediaClient wikipediaClient =
-                new WikipediaClient(restClient, new ObjectMapper());
+                new WikipediaClient(restClient);
 
         articleRepository = mock(ArticleRepository.class);
         redirectRepository = mock(RedirectRepository.class);

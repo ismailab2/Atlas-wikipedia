@@ -73,7 +73,7 @@ class ArticleVerificationServiceTest {
         properties.setUserAgent("Atlas-test");
 
         WikipediaClient client = new WikipediaClient(
-                new WikipediaHttpConfiguration().wikipediaRestClient(properties), new ObjectMapper());
+                new WikipediaHttpConfiguration().wikipediaRestClient(properties));
         service = new ArticleVerificationService(client, new ObjectMapper(), articleRepository, redirectRepository);
     }
 
