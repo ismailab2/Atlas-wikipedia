@@ -18,7 +18,9 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.ResponseEntity;
-
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import static org.mockito.Mockito.mock;
 import java.time.Instant;
 import java.time.Duration;
 import java.util.List;
@@ -58,7 +60,8 @@ class CachedArticleServiceTest {
 	@BeforeEach
 	void setUp() {
 		service = new CachedArticleService(summaryService, verificationService, wikipediaClient,
-				new ObjectMapper(), articleRepository, linkRepository, redirectRepository);
+				new ObjectMapper(), articleRepository, linkRepository, redirectRepository,
+				new TransactionTemplate(mock(PlatformTransactionManager.class)));
 		moteur = new Article(MOTEUR, "Moteur", false);
 		diesel = new Article(DIESEL, "Moteur Diesel", false);
 		oxygene = new Article(2277, "Oxygène", true);
