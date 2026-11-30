@@ -25,6 +25,15 @@ import java.time.Instant;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
+import fr.atlas.atlas.dto.SummaryResponse;
+import fr.atlas.atlas.exception.ArticleNotFoundException;
+import fr.atlas.atlas.exception.DisambiguationPageException;
+import fr.atlas.atlas.exception.WikipediaUnavailableException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.ArgumentMatchers.anyLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -65,7 +74,7 @@ class CachedArticleServiceTest {
 		moteur = new Article(MOTEUR, "Moteur", false);
 		diesel = new Article(DIESEL, "Moteur Diesel", false);
 		oxygene = new Article(2277, "Oxygène", true);
-		when(verificationService.requireExplorable(MOTEUR)).thenReturn(new WikiPage(MOTEUR, "Moteur", false));
+		lenient().when(verificationService.requireExplorable(MOTEUR)).thenReturn(new WikiPage(MOTEUR, "Moteur", false));
 	}
 
 	@Test
@@ -130,5 +139,114 @@ class CachedArticleServiceTest {
 		verify(linkRepository).insertIgnoringDuplicates(org.mockito.ArgumentMatchers.eq(MOTEUR), targetIds.capture());
 		assertThat(targetIds.getValue()).containsExactly(DIESEL, 2277L);
 		verify(wikipediaClient, org.mockito.Mockito.times(2)).get(anyString(), any(Object[].class));
+	}
+
+	@Test
+	void renvoieLeCachePerimeQuandWikipediaEstIndisponible() {
+		Instant ancienneDate = Instant.now().minus(Duration.ofDays(31));
+		moteur.markLinksFetched(ancienneDate);
+		when(articleRepository.findById(MOTEUR)).thenReturn(Optional.of(moteur));
+		when(articleRepository.findLinkTargets(MOTEUR)).thenReturn(List.of(diesel));
+		when(wikipediaClient.get(anyString(), any(Object[].class)))
+				.thenThrow(new WikipediaUnavailableException(new IllegalStateException("panne")));
+
+		LinksResponse response = service.getLinks(MOTEUR);
+
+		assertThat(response.fromCache()).isTrue();
+		assertThat(response.fetchedAt()).isEqualTo(ancienneDate);
+		assertThat(response.links()).extracting(LinkDto::pageId).containsExactly(DIESEL);
+		verify(linkRepository, never()).deleteAllBySourcePageId(anyLong());
+	}
+
+	@Test
+	void remonteLIndisponibiliteQuandAucunCacheNExiste() {
+		when(articleRepository.findById(MOTEUR)).thenReturn(Optional.of(moteur));
+		when(wikipediaClient.get(anyString(), any(Object[].class)))
+				.thenThrow(new WikipediaUnavailableException(new IllegalStateException("panne")));
+
+		assertThatThrownBy(() -> service.getLinks(MOTEUR)).isInstanceOf(WikipediaUnavailableException.class);
+		verify(linkRepository, never()).deleteAllBySourcePageId(anyLong());
+	}
+
+	@Test
+	void ignoreLeLienDeLArticleVersLuiMeme() {
+		when(articleRepository.findById(MOTEUR)).thenReturn(Optional.of(moteur));
+		when(articleRepository.findLinkTargets(MOTEUR)).thenReturn(List.of(diesel));
+		when(wikipediaClient.get(anyString(), any(Object[].class))).thenReturn(ResponseEntity.ok("""
+				{"query":{"pages":[{"pageid":43029,"title":"Moteur"},{"pageid":49492,"title":"Moteur Diesel"}]}}
+				"""));
+
+		service.getLinks(MOTEUR);
+
+		verify(articleRepository).upsertAll(List.of(new DiscoveredArticle(DIESEL, "Moteur Diesel", false)));
+		verify(linkRepository).insertIgnoringDuplicates(MOTEUR, List.of(DIESEL));
+	}
+
+	@Test
+	void leveArticleIntrouvableQuandLaSourceNEstPasEnBase() {
+		when(articleRepository.findById(MOTEUR)).thenReturn(Optional.empty());
+
+		assertThatThrownBy(() -> service.getLinks(MOTEUR)).isInstanceOf(ArticleNotFoundException.class);
+		verify(wikipediaClient, never()).get(anyString(), any(Object[].class));
+	}
+
+	@Test
+	void refuseUnePageDHomonymieSansAppelerWikipedia() {
+		doThrow(new DisambiguationPageException(MOTEUR)).when(verificationService).requireExplorable(MOTEUR);
+
+		assertThatThrownBy(() -> service.getLinks(MOTEUR)).isInstanceOf(DisambiguationPageException.class);
+		verify(wikipediaClient, never()).get(anyString(), any(Object[].class));
+	}
+
+	@Test
+	void chargeLesLiensDeLaCibleQuandLaSourceEstUneRedirection() {
+		long ancienIdentifiant = 1234;
+		when(verificationService.requireExplorable(ancienIdentifiant)).thenReturn(new WikiPage(MOTEUR, "Moteur", false));
+		moteur.markLinksFetched(Instant.now());
+		when(articleRepository.findById(MOTEUR)).thenReturn(Optional.of(moteur));
+		when(articleRepository.findLinkTargets(MOTEUR)).thenReturn(List.of(diesel));
+
+		LinksResponse response = service.getLinks(ancienIdentifiant);
+
+		assertThat(response.article().pageId()).isEqualTo(MOTEUR);
+		assertThat(response.links()).extracting(LinkDto::pageId).containsExactly(DIESEL);
+	}
+
+	@Test
+	void refuseUnCurseurDePaginationRepete() {
+		when(articleRepository.findById(MOTEUR)).thenReturn(Optional.of(moteur));
+		when(wikipediaClient.get(anyString(), any(Object[].class))).thenReturn(ResponseEntity.ok("""
+				{"continue":{"gplcontinue":"43029|0|Moteur Diesel","continue":"gplcontinue||"},
+				 "query":{"pages":[{"pageid":49492,"title":"Moteur Diesel"}]}}
+				"""));
+
+		assertThatThrownBy(() -> service.getLinks(MOTEUR)).isInstanceOf(WikipediaUnavailableException.class);
+		verify(linkRepository, never()).deleteAllBySourcePageId(anyLong());
+	}
+
+	@Test
+	void traiteUneErreurMediaWikiEnHttp200CommeUneIndisponibilite() {
+		when(articleRepository.findById(MOTEUR)).thenReturn(Optional.of(moteur));
+		when(wikipediaClient.get(anyString(), any(Object[].class)))
+				.thenReturn(ResponseEntity.ok("{\"error\":{\"code\":\"maxlag\"}}"));
+
+		assertThatThrownBy(() -> service.getLinks(MOTEUR)).isInstanceOf(WikipediaUnavailableException.class);
+	}
+
+	@Test
+	void leveUneErreurInterneSurUneReponse4xx() {
+		when(articleRepository.findById(MOTEUR)).thenReturn(Optional.of(moteur));
+		when(wikipediaClient.get(anyString(), any(Object[].class)))
+				.thenReturn(ResponseEntity.badRequest().body("{}"));
+
+		assertThatThrownBy(() -> service.getLinks(MOTEUR)).isInstanceOf(IllegalStateException.class);
+	}
+
+	@Test
+	void delegueLeResumeAuServiceDeResume() {
+		SummaryResponse resume = new SummaryResponse(MOTEUR, "Moteur", null, null, null, null, false, true);
+		when(summaryService.getSummary(MOTEUR)).thenReturn(resume);
+
+		assertThat(service.getSummary(MOTEUR)).isSameAs(resume);
 	}
 }
