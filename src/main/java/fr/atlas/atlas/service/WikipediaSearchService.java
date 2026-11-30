@@ -67,17 +67,7 @@ public class WikipediaSearchService implements SearchService {
         ResponseEntity<String> response = wikipediaClient.get(uri, uriVariables);
 
         if (!response.getStatusCode().is2xxSuccessful()) {
-            if (response.getStatusCode().is5xxServerError()
-                    || response.getStatusCode().value() == 429) {
-                throw new WikipediaUnavailableException(
-                        new IllegalStateException(
-                                "Erreur HTTP Wikipédia : " + response.getStatusCode()
-                        )
-                );
-            }
-
-            throw new IllegalStateException("Erreur HTTP Wikipédia : " + response.getStatusCode()
-            );
+            throw new IllegalStateException("Erreur HTTP Wikipédia : " + response.getStatusCode());
         }
 
         try {

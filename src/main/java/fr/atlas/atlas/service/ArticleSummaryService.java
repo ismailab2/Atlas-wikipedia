@@ -106,9 +106,6 @@ public class ArticleSummaryService {
         if (status.value() == 404) {
             return Optional.empty();
         }
-        if (status.is5xxServerError() || status.value() == 429) {
-            throw new WikipediaUnavailableException(new IllegalStateException("Erreur HTTP Wikipédia : " + status));
-        }
         if (!status.is2xxSuccessful()) {
             throw new IllegalStateException("Requête refusée par Wikipédia : " + status);
         }

@@ -137,9 +137,6 @@ public class ArticleVerificationService {
     private JsonNode fetch(String uri, Object... variables) {
         ResponseEntity<String> response = wikipediaClient.get(uri, variables);
         HttpStatusCode status = response.getStatusCode();
-        if (status.is5xxServerError() || status.value() == 429) {
-            throw new WikipediaUnavailableException(new IllegalStateException("Erreur HTTP Wikipédia : " + status));
-        }
         if (!status.is2xxSuccessful()) {
             throw new IllegalStateException("Requête refusée par Wikipédia : " + status);
         }
