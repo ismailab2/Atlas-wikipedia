@@ -3,6 +3,7 @@ package fr.atlas.atlas.controller;
 import fr.atlas.atlas.dto.ArticleRef;
 import fr.atlas.atlas.dto.PathRequest;
 import fr.atlas.atlas.dto.PathResponse;
+import fr.atlas.atlas.exception.InvalidRequestException;
 import fr.atlas.atlas.service.AnalysisService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -64,6 +65,19 @@ class AnalysisControllerTest {
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
 				.andExpect(jsonPath("$.message").value("Requête invalide : from must not be null"));
+	}
+
+	@Test
+	void departHorsDuGrapheExplore400() throws Exception {
+		given(analysisService.shortestPath(any(PathRequest.class))).willThrow(
+				new InvalidRequestException("L'article de départ (99) n'est pas dans le graphe exploré."));
+
+		mvc.perform(post("/api/analysis/path").contentType(MediaType.APPLICATION_JSON)
+						.content("""
+								{ "from": 99, "to": 2277, "explored": [43029] }"""))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+				.andExpect(jsonPath("$.message").value("L'article de départ (99) n'est pas dans le graphe exploré."));
 	}
 
 	@Test
