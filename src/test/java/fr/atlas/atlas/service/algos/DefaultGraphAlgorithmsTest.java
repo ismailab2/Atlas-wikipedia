@@ -3,6 +3,7 @@ package fr.atlas.atlas.service.algos;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -82,12 +83,120 @@ class DefaultGraphAlgorithmsTest {
 		assertThatThrownBy(() -> algorithms.shortestPath(graph, 1, 99)).isInstanceOf(IllegalArgumentException.class);
 	}
 
-	@Test
-	void lesCommunautesArriventAvecLUs33() {
-		AdjacencyGraph graph = graph(new long[] {1, 2});
+	// ---------- Communautés ----------
 
-		assertThatThrownBy(() -> algorithms.communities(graph)).isInstanceOf(UnsupportedOperationException.class);
-		assertThatThrownBy(algorithms::communitiesMethod).isInstanceOf(UnsupportedOperationException.class);
+	/** Ajoute au graphe un article exploré {@code center} qui cite les articles {@code leaves}. */
+	private static void addStar(AdjacencyGraph graph, long center, long... leaves) {
+		for (long leaf : leaves) {
+			graph.addEdge(center, leaf);
+		}
+	}
+
+	@Test
+	void deuxArticlesSansLienCommunFormentDeuxCommunautes() {
+		AdjacencyGraph graph = new AdjacencyGraph();
+		addStar(graph, 1, 101, 102, 103, 104, 105, 106);
+		addStar(graph, 2, 201, 202, 203, 204);
+
+		List<Set<Long>> communities = algorithms.communities(graph);
+
+		assertThat(communities).containsExactly(
+				Set.of(1L, 101L, 102L, 103L, 104L, 105L, 106L),
+				Set.of(2L, 201L, 202L, 203L, 204L));
+	}
+
+	@Test
+	void chaqueNoeudEstDansExactementUneCommunaute() {
+		AdjacencyGraph graph = new AdjacencyGraph();
+		addStar(graph, 1, 101, 102, 103, 300);
+		addStar(graph, 2, 201, 202, 203, 300);
+		// Liens dans les deux sens : une seule arête une fois le graphe rendu non orienté.
+		graph.addEdge(1, 2);
+		graph.addEdge(2, 1);
+
+		List<Set<Long>> communities = algorithms.communities(graph);
+
+		List<Long> allNodes = communities.stream().flatMap(Set::stream).toList();
+		assertThat(allNodes).doesNotHaveDuplicates().containsExactlyInAnyOrderElementsOf(graph.nodes());
+		assertThat(communities).allSatisfy(community -> assertThat(community).isNotEmpty());
+	}
+
+	@Test
+	void desArticlesExploresReliesDirectementFormentUneCommunaute() {
+		// Chaque article cite beaucoup de feuilles, mais aussi les deux autres : ils doivent rester ensemble.
+		AdjacencyGraph graph = new AdjacencyGraph();
+		addStar(graph, 1, 101, 102, 103, 104, 105, 2, 3);
+		addStar(graph, 2, 201, 202, 203, 204, 205, 3);
+		addStar(graph, 3, 301, 302, 303, 304, 305);
+
+		assertThat(algorithms.communities(graph)).hasSize(1);
+	}
+
+	@Test
+	void uneFeuilleCiteeParPlusieursArticlesRejointLaCommunauteMajoritaire() {
+		// 1 et 2 sont reliés ; 3 est à part. La feuille 300 est citée par 1, 2 et 3.
+		AdjacencyGraph graph = new AdjacencyGraph();
+		addStar(graph, 1, 2, 101, 300);
+		addStar(graph, 2, 201, 300);
+		addStar(graph, 3, 301, 300);
+
+		assertThat(algorithms.communities(graph)).containsExactly(
+				Set.of(1L, 2L, 101L, 201L, 300L),
+				Set.of(3L, 301L));
+	}
+
+	@Test
+	void aEgaliteUneFeuilleRejointLaCommunauteDuPlusPetitPageId() {
+		AdjacencyGraph graph = new AdjacencyGraph();
+		addStar(graph, 2, 201, 300);
+		addStar(graph, 1, 101, 300);
+
+		assertThat(algorithms.communities(graph)).containsExactly(
+				Set.of(1L, 101L, 300L),
+				Set.of(2L, 201L));
+	}
+
+	@Test
+	void unArticleSansLienFormeSaPropreCommunaute() {
+		AdjacencyGraph graph = new AdjacencyGraph();
+		addStar(graph, 1, 101, 102);
+		graph.addNode(7);
+
+		assertThat(algorithms.communities(graph)).containsExactly(Set.of(1L, 101L, 102L), Set.of(7L));
+	}
+
+	@Test
+	void lesCommunautesSontTrieesDeLaPlusGrandeALaPlusPetite() {
+		AdjacencyGraph graph = new AdjacencyGraph();
+		addStar(graph, 5, 501);
+		addStar(graph, 1, 101);
+		addStar(graph, 3, 301, 302, 303);
+
+		List<Set<Long>> communities = algorithms.communities(graph);
+
+		assertThat(communities).extracting(Set::size).containsExactly(4, 2, 2);
+		assertThat(communities.get(1)).contains(1L);
+		assertThat(communities.get(2)).contains(5L);
+	}
+
+	@Test
+	void leMemeGrapheDonneToujoursLesMemesCommunautes() {
+		AdjacencyGraph graph = new AdjacencyGraph();
+		addStar(graph, 1, 101, 102, 103, 300, 301);
+		addStar(graph, 2, 201, 202, 203, 300, 301);
+		addStar(graph, 3, 301, 302, 303);
+
+		assertThat(algorithms.communities(graph)).isEqualTo(algorithms.communities(graph));
+	}
+
+	@Test
+	void unGrapheVideNAAucuneCommunaute() {
+		assertThat(algorithms.communities(new AdjacencyGraph())).isEmpty();
+	}
+
+	@Test
+	void indiqueLAlgorithmeDeCommunautes() {
+		assertThat(algorithms.communitiesMethod()).isEqualTo("Label Propagation");
 	}
 
 }

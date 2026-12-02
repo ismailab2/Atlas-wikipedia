@@ -15,8 +15,9 @@ import org.springframework.stereotype.Service;
 
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
+import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 /**
  * Analyses du graphe exploré : le graphe est reconstruit à partir des liens en cache, puis confié aux algorithmes
@@ -62,13 +63,25 @@ public class GraphAnalysisService implements AnalysisService {
 	}
 
 	/**
-	 * Provisoire jusqu'à l'US-34 : tous les articles explorés forment une seule communauté. Garde l'endpoint
-	 * conforme au contrat en attendant le vrai calcul (US-33).
+	 * Communautés du graphe exploré : articles explorés et articles qu'ils citent.
+	 *
+	 * <p>Précondition : la requête a été validée ({@code explored} non vide).
+	 *
+	 * <p>Postconditions :
+	 * <ul>
+	 *   <li>chaque article du graphe exploré apparaît dans exactement une communauté ;</li>
+	 *   <li>les communautés sont numérotées à partir de 1, de la plus grande à la plus petite ;</li>
+	 *   <li>{@code communityCount} vaut le nombre de communautés renvoyées.</li>
+	 * </ul>
 	 */
 	@Override
 	public CommunitiesResponse communities(CommunitiesRequest request) {
-		List<Long> explored = request.explored().stream().distinct().toList();
-		return new CommunitiesResponse("Provisoire (US-34)", 1, List.of(new Community(1, explored)));
+		Graph graph = graphLoader.load(request.explored());
+		List<Set<Long>> groups = algorithms.communities(graph);
+		List<Community> communities = IntStream.range(0, groups.size())
+				.mapToObj(index -> new Community(index + 1, List.copyOf(groups.get(index))))
+				.toList();
+		return new CommunitiesResponse(algorithms.communitiesMethod(), communities.size(), communities);
 	}
 
 	private static void requireInGraph(Graph graph, long pageId, String role) {

@@ -3,6 +3,7 @@ package fr.atlas.atlas.service;
 import fr.atlas.atlas.dto.ArticleRef;
 import fr.atlas.atlas.dto.CommunitiesRequest;
 import fr.atlas.atlas.dto.CommunitiesResponse;
+import fr.atlas.atlas.dto.Community;
 import fr.atlas.atlas.dto.PathRequest;
 import fr.atlas.atlas.dto.PathResponse;
 import fr.atlas.atlas.exception.InvalidRequestException;
@@ -118,11 +119,23 @@ class GraphAnalysisServiceTest {
 	}
 
 	@Test
-	void communautesProvisoiresRegroupentLesArticlesExplores() {
-		CommunitiesResponse response = service.communities(new CommunitiesRequest(List.of(MOTEUR, DIESEL, MOTEUR)));
+	void numeroteLesCommunautesAPartirDeUnDeLaPlusGrandeALaPlusPetite() {
+		// Moteur cite trois articles ; Oxygène, exploré, cite un seul article.
+		List<Long> explored = List.of(MOTEUR, OXYGENE);
+		AdjacencyGraph graph = new AdjacencyGraph();
+		graph.addEdge(MOTEUR, DIESEL);
+		graph.addEdge(MOTEUR, PISTON);
+		graph.addEdge(MOTEUR, 1L);
+		graph.addEdge(OXYGENE, 2L);
+		when(graphLoader.load(explored)).thenReturn(graph);
 
-		assertThat(response.communityCount()).isEqualTo(1);
-		assertThat(response.communities().getFirst().pageIds()).containsExactly(MOTEUR, DIESEL);
+		CommunitiesResponse response = service.communities(new CommunitiesRequest(explored));
+
+		assertThat(response.method()).isEqualTo("Label Propagation");
+		assertThat(response.communityCount()).isEqualTo(2);
+		assertThat(response.communities()).containsExactly(
+				new Community(1, List.of(1L, MOTEUR, DIESEL, PISTON)),
+				new Community(2, List.of(2L, OXYGENE)));
 	}
 
 }
