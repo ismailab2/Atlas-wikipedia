@@ -157,4 +157,30 @@ class WikipediaClientTest {
         // 1 essai + 2 nouvelles tentatives (max-retries par défaut).
         wireMockServer.verify(3, getRequestedFor(urlEqualTo("/w/api.php?action=error")));
     }
+
+    @Test
+    void shouldRetryAfterTheDelayRequestedByWikipedia() {
+        wireMockServer.stubFor(get(urlEqualTo("/retry-after"))
+                .inScenario("Retry-After court")
+                .whenScenarioStateIs("Started")
+                .willReturn(aResponse().withStatus(429).withHeader("Retry-After", "2"))
+                .willSetStateTo("Success"));
+        wireMockServer.stubFor(get(urlEqualTo("/retry-after"))
+                .inScenario("Retry-After court")
+                .whenScenarioStateIs("Success")
+                .willReturn(okJson(BODY)));
+
+        assertEquals(BODY, wikipediaClient.get("/retry-after").getBody());
+        wireMockServer.verify(2, getRequestedFor(urlEqualTo("/retry-after")));
+    }
+
+    @Test
+    void shouldGiveUpAtOnceWhenWikipediaAsksToWaitTooLong() {
+        wireMockServer.stubFor(get(urlEqualTo("/retry-after-long"))
+                .willReturn(aResponse().withStatus(429).withHeader("Retry-After", "3600")));
+
+        assertThrows(WikipediaUnavailableException.class, () -> wikipediaClient.get("/retry-after-long"));
+        // Attendre une heure n'a pas de sens pour l'utilisateur : une seule requête, pas de nouvelle tentative.
+        wireMockServer.verify(1, getRequestedFor(urlEqualTo("/retry-after-long")));
+    }
 }
