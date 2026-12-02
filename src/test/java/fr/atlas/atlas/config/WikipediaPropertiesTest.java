@@ -32,7 +32,7 @@ class WikipediaPropertiesTest {
                     .isEqualTo(Duration.ofSeconds(5));
 
             assertThat(properties.getUserAgent())
-                    .isEqualTo("Atlas/0.0.1");
+                    .isEqualTo("Atlas/0.0.1 (said.toumert@etu.u-bordeaux.fr)");
         });
     }
 

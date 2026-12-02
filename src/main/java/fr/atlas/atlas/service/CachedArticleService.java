@@ -20,7 +20,7 @@ import fr.atlas.atlas.persistence.repository.RedirectRepository;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -49,11 +49,12 @@ public class CachedArticleService implements ArticleService {
 	private final ArticleRepository articleRepository;
 	private final LinkRepository linkRepository;
 	private final RedirectRepository redirectRepository;
+	private final TransactionTemplate transactionTemplate;
 
 	public CachedArticleService(ArticleSummaryService summaryService,
 			ArticleVerificationService verificationService, WikipediaClient wikipediaClient,
 			ObjectMapper objectMapper, ArticleRepository articleRepository,
-			LinkRepository linkRepository, RedirectRepository redirectRepository) {
+			LinkRepository linkRepository, RedirectRepository redirectRepository, TransactionTemplate transactionTemplate) {
 		this.summaryService = summaryService;
 		this.verificationService = verificationService;
 		this.wikipediaClient = wikipediaClient;
@@ -61,10 +62,10 @@ public class CachedArticleService implements ArticleService {
 		this.articleRepository = articleRepository;
 		this.linkRepository = linkRepository;
 		this.redirectRepository = redirectRepository;
+		this.transactionTemplate = transactionTemplate;
 	}
 
 	@Override
-	@Transactional
 	public LinksResponse getLinks(long pageId) {
 		WikiPage verified = verificationService.requireExplorable(pageId);
 		long resolvedPageId = verified.pageId();
@@ -77,7 +78,7 @@ public class CachedArticleService implements ArticleService {
 
 		try {
 			LinkSnapshot snapshot = fetchLinks(resolvedPageId);
-			synchronizeCache(source, snapshot);
+			transactionTemplate.executeWithoutResult(status -> synchronizeCache(source, snapshot));
 			return response(source, loadTargets(resolvedPageId), false);
 		} catch (WikipediaUnavailableException exception) {
 			if (source.getLinksFetchedAt() != null) {
@@ -163,9 +164,6 @@ public class CachedArticleService implements ArticleService {
 
 	private JsonNode parseSuccessfulResponse(ResponseEntity<String> response) {
 		HttpStatusCode status = response.getStatusCode();
-		if (status.is5xxServerError() || status.value() == 429) {
-			throw new WikipediaUnavailableException(new IllegalStateException("Erreur HTTP Wikipédia : " + status));
-		}
 		if (!status.is2xxSuccessful()) {
 			throw new IllegalStateException("Requête refusée par Wikipédia : " + status);
 		}

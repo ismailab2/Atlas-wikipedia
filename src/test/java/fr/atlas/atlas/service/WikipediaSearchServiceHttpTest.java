@@ -66,7 +66,7 @@ class WikipediaSearchServiceHttpTest {
                         .wikipediaRestClient(properties);
 
         WikipediaClient wikipediaClient =
-                new WikipediaClient(restClient, new ObjectMapper());
+                new WikipediaClient(restClient);
 
         articleRepository = mock(ArticleRepository.class);
         redirectRepository = mock(RedirectRepository.class);
@@ -395,5 +395,24 @@ class WikipediaSearchServiceHttpTest {
 
         SearchResponse response = searchService.search("Titre inexistant", 10);
         assertTrue(response.results().isEmpty());
+    }
+
+    @Test
+    void suggestionsRemplacentLesRedirectionsParLeurArticleCible() {
+        wireMockServer.stubFor(get(urlPathEqualTo("/w/api.php"))
+                .withQueryParam("gpssearch", equalTo("USA"))
+                .withQueryParam("redirects", equalTo("1"))
+                .willReturn(okJson("""
+                    {"query":{
+                      "redirects":[{"from":"USA","to":"États-Unis","index":1}],
+                      "pages":{"3392":{"pageid":3392,"title":"États-Unis","index":1}}
+                    }}
+                    """)));
+
+        var results = searchService.suggest("USA", 10).results();
+
+        assertEquals(1, results.size());
+        assertEquals(3392, results.get(0).pageId());
+        assertEquals("États-Unis", results.get(0).title());
     }
 }
