@@ -162,4 +162,54 @@ class WikipediaRetryServiceTest {
         assertEquals(1, attempts.get());
     }
 
+    @Test
+    void shouldWaitAtLeastTheRetryAfterRequestedByWikipedia() {
+        List<Duration> delays = new ArrayList<>();
+        WikipediaRetryService service = new WikipediaRetryService(new WikipediaProperties(), delays::add);
+        AtomicInteger attempts = new AtomicInteger(0);
+
+        String result = service.execute(() -> {
+            if (attempts.incrementAndGet() == 1) {
+                throw new WikipediaTemporaryException(429, Duration.ofSeconds(7));
+            }
+            return "SUCCESS";
+        });
+
+        assertEquals("SUCCESS", result);
+        assertEquals(List.of(Duration.ofSeconds(7)), delays);
+    }
+
+    @Test
+    void shouldKeepTheBackoffDelayWhenRetryAfterIsShorter() {
+        List<Duration> delays = new ArrayList<>();
+        WikipediaRetryService service = new WikipediaRetryService(new WikipediaProperties(), delays::add);
+        AtomicInteger attempts = new AtomicInteger(0);
+
+        service.execute(() -> {
+            if (attempts.incrementAndGet() == 1) {
+                throw new WikipediaTemporaryException(429, Duration.ZERO);
+            }
+            return "SUCCESS";
+        });
+
+        // initial-delay par défaut : 1 s
+        assertEquals(List.of(Duration.ofSeconds(1)), delays);
+    }
+
+    @Test
+    void shouldGiveUpAtOnceWhenRetryAfterExceedsMaxDelay() {
+        List<Duration> delays = new ArrayList<>();
+        WikipediaRetryService service = new WikipediaRetryService(new WikipediaProperties(), delays::add);
+        AtomicInteger attempts = new AtomicInteger(0);
+
+        // max-delay par défaut : 10 s
+        assertThrows(WikipediaTemporaryException.class, () -> service.execute(() -> {
+            attempts.incrementAndGet();
+            throw new WikipediaTemporaryException(429, Duration.ofMinutes(5));
+        }));
+
+        assertEquals(1, attempts.get());
+        assertEquals(List.of(), delays);
+    }
+
 }

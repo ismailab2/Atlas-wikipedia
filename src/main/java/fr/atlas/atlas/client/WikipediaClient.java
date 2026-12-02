@@ -4,9 +4,11 @@ import fr.atlas.atlas.config.WikipediaProperties;
 import fr.atlas.atlas.exception.WikipediaTemporaryException;
 import fr.atlas.atlas.exception.WikipediaUnavailableException;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StreamUtils;
@@ -42,7 +44,9 @@ public class WikipediaClient {
                             .exchange((request, response) -> {
                                 int statusCode = response.getStatusCode().value();
                                 if (statusCode == 429 || response.getStatusCode().is5xxServerError()) {
-                                    throw new WikipediaTemporaryException(statusCode);
+                                    String retryAfter = response.getHeaders().getFirst(HttpHeaders.RETRY_AFTER);
+                                    throw new WikipediaTemporaryException(statusCode,
+                                            RetryAfter.parse(retryAfter, Instant.now()).orElse(null));
                                 }
                                 String body = StreamUtils.copyToString(response.getBody(), StandardCharsets.UTF_8);
                                 return ResponseEntity
