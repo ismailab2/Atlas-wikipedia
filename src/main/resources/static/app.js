@@ -7,6 +7,19 @@ const $ = (id) => document.getElementById(id);
 // Couleur des chemins surlignés ; reprise dans style.css pour la légende.
 const PATH_COLOR = '#f97316';
 
+// Polices des titres dans les nœuds ; au-delà de LABEL_MAX_WIDTH pixels, le titre est coupé par « … ».
+const LEAF_FONT = { size: 11, weight: 'normal' };
+const EXPLORED_FONT = { size: 13, weight: 'bold' };
+const LABEL_MAX_WIDTH = 160;
+
+const measureContext = document.createElement('canvas').getContext('2d');
+
+/** Largeur du titre affiché dans le nœud, pour dimensionner le nœud à sa mesure. */
+function labelWidth(node, font) {
+	measureContext.font = `${font.weight} ${font.size}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+	return Math.min(measureContext.measureText(node.data('title') ?? '').width, LABEL_MAX_WIDTH);
+}
+
 const cy = cytoscape({
 	container: $('graph'),
 	minZoom: 0.1,
@@ -15,47 +28,93 @@ const cy = cytoscape({
 	hideEdgesOnViewport: true,
 	textureOnViewport: true,
 	style: [
+		// Chaque nœud est une étiquette : le titre est écrit dedans, et sa largeur suit la longueur du titre.
 		{
 			selector: 'node',
 			style: {
 				'label': 'data(title)',
-				'width': 18,
-				'height': 18,
-				'background-color': '#94a3b8',
-				'font-size': 11,
+				'shape': 'round-rectangle',
+				'width': (node) => labelWidth(node, LEAF_FONT) + 16,
+				'height': 26,
+				'background-color': '#e2e8f0',
+				'border-width': 1,
+				'border-color': '#94a3b8',
+				'font-size': LEAF_FONT.size,
 				'color': '#1f2328',
-				'text-valign': 'bottom',
-				'text-margin-y': 4,
+				'text-valign': 'center',
+				'text-halign': 'center',
 				'text-wrap': 'ellipsis',
-				'text-max-width': 120,
-				'min-zoomed-font-size': 8,
+				'text-max-width': LABEL_MAX_WIDTH,
+				'min-zoomed-font-size': 6,
 			},
 		},
-		{ selector: 'node.explored', style: { 'background-color': '#2563eb', 'width': 26, 'height': 26 } },
-		{ selector: 'node.start', style: { 'shape': 'star', 'width': 38, 'height': 38 } },
+		{
+			selector: 'node.explored',
+			style: {
+				'width': (node) => labelWidth(node, EXPLORED_FONT) + 28,
+				'height': 36,
+				'background-color': '#2563eb',
+				'border-color': '#1d4ed8',
+				'color': '#fff',
+				'font-size': EXPLORED_FONT.size,
+				'font-weight': EXPLORED_FONT.weight,
+			},
+		},
+		{ selector: 'node.start', style: { 'border-width': 4, 'border-color': '#f59e0b' } },
 		{
 			selector: 'node.disambiguation',
 			style: { 'background-color': '#fff', 'border-width': 2, 'border-style': 'dashed', 'border-color': '#94a3b8' },
 		},
 		// Communautés : la couleur de la communauté remplace celle du type de nœud.
-		{ selector: 'node[communityColor]', style: { 'background-color': 'data(communityColor)' } },
+		{
+			selector: 'node[communityColor]',
+			style: { 'background-color': 'data(communityColor)', 'border-color': 'data(communityColor)', 'color': '#fff' },
+		},
 		{
 			selector: 'edge',
 			style: {
 				'width': 1,
-				'line-color': '#cbd5e1',
-				'target-arrow-color': '#cbd5e1',
+				'opacity': 0.55,
+				'line-color': '#94a3b8',
+				'target-arrow-color': '#94a3b8',
 				'target-arrow-shape': 'triangle',
 				'arrow-scale': 0.7,
 				'curve-style': 'bezier',
 			},
 		},
+		// Liens des explorations suivantes : plus discrets que ceux de l'article de départ.
+		{ selector: 'edge.secondary', style: { 'width': 0.6, 'opacity': 0.35, 'arrow-scale': 0.5 } },
+		// Lien vers un article déjà affiché : il relie deux groupes. Une exploration peut en créer des dizaines d'un
+		// coup (articles cités par les deux) : ils restent fins, seule leur couleur plus foncée les distingue.
+		{
+			selector: 'edge.cross',
+			style: { 'width': 0.8, 'opacity': 0.45, 'line-color': '#475569', 'target-arrow-color': '#475569' },
+		},
 		{ selector: '.faded', style: { 'opacity': 0.12 } },
-		{ selector: 'node.path', style: { 'border-width': 5, 'border-color': PATH_COLOR, 'z-index': 10 } },
+		{
+			selector: 'node.path',
+			style: {
+				'border-width': 5, 'border-color': PATH_COLOR, 'z-index': 10,
+				'underlay-color': PATH_COLOR, 'underlay-opacity': 0.25, 'underlay-padding': 8,
+			},
+		},
 		{
 			selector: 'edge.path',
-			style: { 'width': 4, 'line-color': PATH_COLOR, 'target-arrow-color': PATH_COLOR, 'z-index': 10 },
+			style: {
+				'width': 6, 'opacity': 1, 'line-color': PATH_COLOR, 'target-arrow-color': PATH_COLOR, 'z-index': 10,
+				'underlay-color': PATH_COLOR, 'underlay-opacity': 0.25, 'underlay-padding': 6,
+			},
 		},
+		// Liens en cours de chargement : un halo bleu qui pulse (la classe loading-dim alterne toutes les 500 ms).
+		{
+			selector: 'node.loading',
+			style: {
+				'underlay-color': '#2563eb', 'underlay-padding': 12, 'underlay-opacity': 0.45,
+				'underlay-shape': 'round-rectangle',
+				'transition-property': 'underlay-opacity', 'transition-duration': 0.45,
+			},
+		},
+		{ selector: 'node.loading.loading-dim', style: { 'underlay-opacity': 0.1 } },
 		{ selector: 'node.route-from', style: { 'border-width': 5, 'border-color': '#16a34a' } },
 		{ selector: 'node.route-to', style: { 'border-width': 5, 'border-color': '#dc2626' } },
 		{ selector: 'node:selected', style: { 'border-width': 4, 'border-color': '#f59e0b' } },
@@ -76,8 +135,23 @@ function showStatus(message, isError = false) {
 	statusTimer = setTimeout(() => (status.hidden = true), isError ? 6000 : 2500);
 }
 
+// Messages affichés selon le code d'erreur de l'API (ErrorCode côté back). Le back garde des messages neutres ;
+// le ton de l'interface se décide ici. Les autres codes (INVALID_REQUEST…) gardent le message du back.
+const ERROR_MESSAGES = {
+	WIKIPEDIA_UNAVAILABLE: 'Wikipédia fait la sieste. Réessaie dans un instant.',
+	ARTICLE_NOT_FOUND: 'Cet article n\'existe pas (ou plus) sur Wikipédia.',
+	DISAMBIGUATION_PAGE: 'Plusieurs sens pour ce mot. Choisis le bon parmi ses liens.',
+	NETWORK_ERROR: 'Impossible de joindre Atlas. Vérifie ta connexion.',
+	INTERNAL_ERROR: 'Quelque chose s\'est mal passé de notre côté. Réessaie.',
+};
+
 function showError(error) {
-	showStatus(error.message ?? 'Erreur inattendue.', true);
+	showStatus(ERROR_MESSAGES[error.code] ?? error.message ?? ERROR_MESSAGES.INTERNAL_ERROR, true);
+}
+
+/** Nombre écrit à la française : 2 108 et non 2108. */
+function formatCount(count) {
+	return count.toLocaleString('fr-FR');
 }
 
 /** Message qui reste affiché pendant une requête, jusqu'au message suivant ou à {@link hideStatus}. */
@@ -109,6 +183,24 @@ function exploredPageIds() {
 	return cy.nodes('.explored').map((node) => node.data('pageId'));
 }
 
+// Nombre de liens affichés à chaque exploration ; les autres restent disponibles via « Afficher plus ».
+const LINKS_PER_STEP = 50;
+// Pour chaque article exploré, ses liens pas encore affichés.
+const hiddenLinks = new Map();
+
+/**
+ * Choisit les liens à afficher : tous ceux vers des articles déjà dans le graphe (ils relient les articles entre
+ * eux, c'est ce qui forme un vrai graphe et pas une étoile), puis au plus {@link LINKS_PER_STEP} nouveaux. Les pages
+ * d'homonymie sont écartées. Les nouveaux liens non retenus sont gardés dans {@link hiddenLinks}.
+ */
+function pickLinks(article, links) {
+	const usable = links.filter((link) => link.pageId !== article.pageId && !link.disambiguation);
+	const shown = usable.filter((link) => cy.getElementById(nodeId(link.pageId)).nonempty());
+	const others = usable.filter((link) => cy.getElementById(nodeId(link.pageId)).empty());
+	hiddenLinks.set(article.pageId, others.slice(LINKS_PER_STEP));
+	return [...shown, ...others.slice(0, LINKS_PER_STEP)];
+}
+
 function addNode(pageId, title, disambiguation) {
 	const existing = cy.getElementById(nodeId(pageId));
 	if (existing.nonempty()) {
@@ -121,42 +213,125 @@ function addNode(pageId, title, disambiguation) {
 	return node;
 }
 
-/** Ajoute un article exploré et ses liens ; pas de doublon de nœud ni d'arc. */
+/**
+ * Ajoute un article exploré et une partie de ses liens (voir {@link pickLinks}) ; pas de doublon de nœud ni d'arc.
+ *
+ * @return le nombre de liens affichés
+ */
 function addLinks({ article, links }) {
+	const firstLayout = cy.nodes().empty();
+	const picked = pickLinks(article, links);
+	let added = cy.collection();
 	cy.batch(() => {
-		addNode(article.pageId, article.title, false).addClass('explored');
-		for (const link of links) {
-			if (link.pageId === article.pageId) {
-				continue;
+		const source = addNode(article.pageId, article.title, false).addClass('explored');
+		for (const link of picked) {
+			const existed = cy.getElementById(nodeId(link.pageId)).nonempty();
+			const node = addNode(link.pageId, link.title, link.disambiguation);
+			const edge = addEdge(article.pageId, link.pageId);
+			if (!firstLayout) {
+				edge.addClass('secondary');
 			}
-			addNode(link.pageId, link.title, link.disambiguation);
-			const id = edgeId(article.pageId, link.pageId);
-			if (cy.getElementById(id).empty()) {
-				cy.add({ group: 'edges', data: { id, source: nodeId(article.pageId), target: nodeId(link.pageId) } });
+			if (existed) {
+				edge.addClass('cross');
+			} else {
+				added = added.union(node);
 			}
 		}
+		if (!firstLayout) {
+			placeAround(source, added);
+		}
 	});
-	cy.layout(layoutOptions()).run();
-	fitGraph();
+	if (firstLayout) {
+		cy.layout(layoutOptions(true)).run();
+		fitGraph();
+	} else if (added.nonempty()) {
+		layoutNewNodes(added);
+	}
 	updateGraphInfo();
+	return picked.length;
 }
 
-// cose place bien les nœuds, mais son temps de calcul explose (13 s pour 600 nœuds) et bloque la page :
-// au-delà de ce seuil, on les place en cercles, les articles explorés au centre.
-const COSE_MAX_NODES = 150;
-
-function layoutOptions() {
-	if (cy.nodes().length <= COSE_MAX_NODES) {
-		return { name: 'cose', animate: false, nodeDimensionsIncludeLabels: true, fit: false };
+function addEdge(source, target) {
+	const id = edgeId(source, target);
+	if (cy.getElementById(id).empty()) {
+		cy.add({ group: 'edges', data: { id, source: nodeId(source), target: nodeId(target) } });
 	}
+	return cy.getElementById(id);
+}
+
+// Rayon du cercle de liens autour d'un article exploré.
+const CLUSTER_RADIUS = 300;
+
+/**
+ * Placement par forces (fcose) : les articles liés se rapprochent et les groupes apparaissent. Les écarts sont
+ * larges, titres compris, pour que chaque nœud reste lisible quand on zoome.
+ */
+function layoutOptions(randomize) {
 	return {
-		name: 'concentric',
+		name: 'fcose',
+		quality: 'default',
+		randomize,
 		animate: false,
 		fit: false,
-		minNodeSpacing: 10,
-		concentric: (node) => (node.hasClass('explored') ? 2 : 1),
-		levelWidth: () => 1,
+		nodeDimensionsIncludeLabels: true,
+		nodeRepulsion: 20000,
+		idealEdgeLength: 160,
+		nodeSeparation: 120,
 	};
+}
+
+/** Place les nœuds {@code added} sans bouger les autres : le reste du graphe garde sa forme. */
+function layoutNewNodes(added) {
+	const fixed = cy.nodes().difference(added);
+	cy.layout({
+		...layoutOptions(false),
+		fixedNodeConstraint: fixed.map((node) => ({ nodeId: node.id(), position: { ...node.position() } })),
+	}).run();
+}
+
+/** Point de départ des nouveaux liens : trois cercles décalés autour de l'article, que fcose affine ensuite. */
+function placeAround(source, nodes) {
+	const center = source.position();
+	nodes.forEach((node, index) => {
+		const angle = (2 * Math.PI * index) / nodes.length;
+		const radius = CLUSTER_RADIUS * (1 + 0.3 * (index % 3));
+		node.position({ x: center.x + radius * Math.cos(angle), y: center.y + radius * Math.sin(angle) });
+	});
+}
+
+/**
+ * Avant d'afficher ses liens, écarte l'article vers l'extérieur du graphe, du côté opposé au centre : ses liens
+ * auront de la place autour de lui, sans se mêler aux autres groupes.
+ *
+ * @return une promesse résolue à la fin du déplacement
+ */
+function isolate(node) {
+	const others = cy.nodes().difference(node);
+	if (others.empty()) {
+		return Promise.resolve();
+	}
+	const box = others.boundingBox();
+	const center = { x: (box.x1 + box.x2) / 2, y: (box.y1 + box.y2) / 2 };
+	const position = node.position();
+	let dx = position.x - center.x;
+	let dy = position.y - center.y;
+	const length = Math.hypot(dx, dy);
+	if (length < 1) {
+		dx = 1;
+		dy = 0;
+	} else {
+		dx /= length;
+		dy /= length;
+	}
+	const distance = Math.max(box.w, box.h) / 2 + CLUSTER_RADIUS * 2;
+	const target = { x: center.x + dx * distance, y: center.y + dy * distance };
+	return node.animation({ position: target, duration: 400, easing: 'ease-out-cubic' }).play().promise();
+}
+
+/** Cadre la vue sur un article et ses liens. */
+function focusOnCluster(pageId) {
+	const cluster = cy.getElementById(nodeId(pageId)).closedNeighborhood();
+	cy.animate({ fit: { eles: cluster, padding: 60 } }, { duration: 400 });
 }
 
 /** Recadre le graphe, sans trop zoomer quand il n'a que quelques nœuds. */
@@ -171,28 +346,101 @@ function fitGraph() {
 function updateGraphInfo() {
 	const empty = cy.nodes().empty();
 	$('empty-state').hidden = !empty;
-	$('legend').hidden = empty;
 	$('communities-button').disabled = empty;
+	const explored = cy.nodes('.explored').length;
 	$('graph-stats').textContent = empty
 		? ''
-		: `${cy.nodes().length} articles · ${cy.edges().length} liens · ${cy.nodes('.explored').length} explorés`;
+		: `${formatCount(explored)} ouvert${explored > 1 ? 's' : ''} · ${formatCount(cy.nodes().length)} articles`;
+}
+
+$('legend-button').addEventListener('click', () => {
+	const shown = $('legend').hidden;
+	$('legend').hidden = !shown;
+	$('legend-button').setAttribute('aria-pressed', String(shown));
+});
+
+// ---------- Accueil ----------
+
+/**
+ * Passe de l'accueil (recherche au centre) au graphe (recherche en haut), ou l'inverse. Le graphe garde son état :
+ * revenir à l'accueil ne l'efface pas.
+ */
+function showHome(home) {
+	document.body.classList.toggle('home', home);
+	if (!home) {
+		// le conteneur du graphe vient de recevoir sa taille : Cytoscape doit la relire
+		requestAnimationFrame(() => cy.resize());
+	}
+}
+
+/** Ouvre l'article qui porte exactement ce titre (idées proposées sur l'accueil). */
+async function openTitle(title) {
+	$('search-input').value = title;
+	try {
+		const { results } = await api.find(title);
+		if (results.length === 0) {
+			showStatus(`Pas trouvé « ${title} » sur Wikipédia.`, true);
+			return;
+		}
+		startFrom(results[0].pageId);
+	} catch (error) {
+		showError(error);
+	}
+}
+
+$('home-link').addEventListener('click', () => {
+	showHome(true);
+	$('search-input').focus();
+});
+for (const idea of document.querySelectorAll('.idea')) {
+	idea.addEventListener('click', () => openTitle(idea.dataset.title));
 }
 
 /** Nouvelle recherche : le graphe est remplacé, ainsi que le chemin et les communautés affichés. */
 async function startFrom(pageId) {
-	showLoading('Chargement des liens…');
+	showHome(false);
+	// Le titre choisi est déjà dans la barre de recherche quand on arrive ici.
+	showGraphLoading(`On prépare la carte de « ${$('search-input').value} »…`);
 	try {
 		const response = await api.links(pageId);
 		clearRoute();
 		hideCommunities();
 		cy.elements().remove();
+		hiddenLinks.clear();
 		addLinks(response);
 		cy.getElementById(nodeId(response.article.pageId)).addClass('start');
-		hideStatus();
 		selectNode(response.article.pageId);
 	} catch (error) {
 		showError(error);
+	} finally {
+		hideGraphLoading();
 	}
+}
+
+/** Chargement d'une nouvelle recherche : un indicateur au centre du graphe, qui masque l'ancien graphe. */
+function showGraphLoading(message) {
+	$('graph-loading-text').textContent = message;
+	$('graph-loading').hidden = false;
+	$('empty-state').hidden = true;
+}
+
+function hideGraphLoading() {
+	$('graph-loading').hidden = true;
+	updateGraphInfo();
+}
+
+/**
+ * Fait pulser un halo autour du nœud tant que ses liens se chargent.
+ *
+ * @return la fonction qui arrête le pulsé
+ */
+function startPulse(node) {
+	node.addClass('loading');
+	const timer = setInterval(() => node.toggleClass('loading-dim'), 500);
+	return () => {
+		clearInterval(timer);
+		node.removeClass('loading loading-dim');
+	};
 }
 
 // Articles dont les liens sont en cours de chargement : un double clic ne relance pas la requête.
@@ -205,20 +453,41 @@ async function explore(pageId) {
 	}
 	loadingPageIds.add(pageId);
 	refreshPanelButtons();
-	const title = cy.getElementById(nodeId(pageId)).data('title');
-	showLoading(`Chargement des liens de « ${title} »…`);
+	const node = cy.getElementById(nodeId(pageId));
+	showLoading(`On récupère les liens de « ${node.data('title')} »…`);
+	const stopPulse = startPulse(node);
 	try {
-		const response = await api.links(pageId);
-		addLinks(response);
-		showStatus(`${response.totalLinks} liens ajoutés pour « ${response.article.title} ».`);
+		// Le déplacement et la requête se font en même temps : l'article est isolé quand ses liens arrivent.
+		const [response] = await Promise.all([api.links(pageId), isolate(node)]);
+		const shown = addLinks(response);
+		showStatus(linksAddedMessage(pageId, shown));
 		selectNode(pageId);
+		focusOnCluster(pageId);
 		refreshAnalyses();
 	} catch (error) {
 		showError(error);
 	} finally {
+		stopPulse();
 		loadingPageIds.delete(pageId);
 		refreshPanelButtons();
 	}
+}
+
+/** Affiche les {@link LINKS_PER_STEP} liens suivants d'un article déjà exploré. */
+function showMoreLinks(pageId) {
+	const remaining = hiddenLinks.get(pageId) ?? [];
+	const shown = addLinks({ article: { pageId, title: titleOf(pageId) }, links: remaining });
+	showStatus(linksAddedMessage(pageId, shown));
+	focusOnCluster(pageId);
+	refreshPanelButtons();
+	refreshAnalyses();
+}
+
+/** « 50 liens ajoutés. Il en reste 448 sous le coude. » */
+function linksAddedMessage(pageId, shown) {
+	const remaining = hiddenLinks.get(pageId)?.length ?? 0;
+	const added = shown > 1 ? `${formatCount(shown)} liens ajoutés.` : `${shown} lien ajouté.`;
+	return remaining > 0 ? `${added} Il en reste ${formatCount(remaining)} sous le coude.` : added;
 }
 
 /** Le graphe a changé : le chemin et les communautés affichés sont recalculés. */
@@ -257,7 +526,7 @@ async function openPanel(pageId) {
 	const node = cy.getElementById(nodeId(pageId));
 	setPanelVisible(true);
 	$('panel-title').textContent = node.data('title') ?? '';
-	$('panel-description').textContent = 'Chargement…';
+	$('panel-description').textContent = 'On charge le résumé…';
 	$('panel-extract').textContent = '';
 	$('panel-image').hidden = true;
 	$('wikipedia-link').hidden = true;
@@ -270,7 +539,7 @@ async function openPanel(pageId) {
 		}
 		$('panel-title').textContent = summary.title;
 		$('panel-description').textContent = summary.description ?? '';
-		$('panel-extract').textContent = summary.extract ?? 'Aucun résumé disponible pour cet article.';
+		$('panel-extract').textContent = summary.extract ?? 'Pas de résumé pour cet article.';
 		$('panel-warning').hidden = !summary.disambiguation;
 		if (summary.thumbnailUrl) {
 			$('panel-image').src = summary.thumbnailUrl;
@@ -312,15 +581,21 @@ function refreshPanelButtons() {
 
 	const exploreButton = $('explore-button');
 	exploreButton.disabled = disambiguation || explored || loading;
-	exploreButton.textContent = loading ? 'Chargement…' : explored ? 'Déjà exploré' : 'Explorer ce nœud';
+	exploreButton.textContent = loading ? 'On les récupère…' : explored ? 'Liens affichés' : 'Voir ses liens';
+
+	const remaining = hiddenLinks.get(panelPageId)?.length ?? 0;
+	const moreButton = $('more-button');
+	moreButton.hidden = remaining === 0;
+	moreButton.textContent = `Voir ${Math.min(remaining, LINKS_PER_STEP)} liens de plus (${formatCount(remaining)} en réserve)`;
 
 	// Un chemin part d'un article exploré : on ne connaît pas les liens des autres.
 	const fromButton = $('route-from-button');
 	fromButton.disabled = !explored;
-	fromButton.title = explored ? '' : 'Explorez d\'abord cet article pour connaître ses liens.';
+	fromButton.title = explored ? '' : 'Ouvre d\'abord ses liens pour en partir.';
 }
 
 $('explore-button').addEventListener('click', () => explore(panelPageId));
+$('more-button').addEventListener('click', () => showMoreLinks(panelPageId));
 $('panel-close').addEventListener('click', () => {
 	setPanelVisible(false);
 	cy.elements().unselect();
@@ -354,26 +629,24 @@ function renderRoute() {
 	$('route-from').textContent = route.from === null ? '—' : titleOf(route.from);
 	$('route-to').textContent = route.to === null ? '—' : titleOf(route.to);
 	if (route.from === null || route.to === null) {
-		$('route-result').textContent = route.from === null
-			? 'Choisissez un départ.'
-			: 'Choisissez une arrivée.';
+		$('route-result').textContent = route.from === null ? 'Choisis un départ.' : 'Choisis une arrivée.';
 	}
 }
 
 async function showPath() {
 	const version = ++routeVersion;
 	cy.elements('.path').removeClass('path');
-	$('route-result').textContent = 'Calcul du chemin…';
+	$('route-result').textContent = 'On cherche le chemin…';
 	try {
 		const result = await api.path(route.from, route.to, exploredPageIds());
 		if (version !== routeVersion) {
 			return; // le départ, l'arrivée ou le graphe ont changé entre-temps
 		}
 		if (!result.found) {
-			$('route-result').textContent = result.message;
+			$('route-result').textContent = 'Pas de chemin avec ce que tu as ouvert. Ouvre un peu plus, il existe peut-être.';
 			return;
 		}
-		highlightPath(result.path.map((step) => step.pageId));
+		highlightPath(result.path);
 		const clicks = result.length <= 1 ? `${result.length} clic` : `${result.length} clics`;
 		$('route-result').textContent = `${clicks} : ${result.path.map((step) => step.title).join(' → ')}`;
 	} catch (error) {
@@ -384,15 +657,33 @@ async function showPath() {
 	}
 }
 
-function highlightPath(pageIds) {
+/**
+ * Surligne les étapes du chemin. Le back calcule sur tous les liens en cache, pas seulement ceux affichés : une
+ * étape ou un lien encore masqué est d'abord ajouté au graphe.
+ */
+function highlightPath(steps) {
+	let added = cy.collection();
 	cy.batch(() => {
-		pageIds.forEach((pageId, index) => {
-			cy.getElementById(nodeId(pageId)).addClass('path');
-			if (index > 0) {
-				cy.getElementById(edgeId(pageIds[index - 1], pageId)).addClass('path');
+		steps.forEach((step, index) => {
+			const existed = cy.getElementById(nodeId(step.pageId)).nonempty();
+			const node = addNode(step.pageId, step.title, false).addClass('path');
+			if (index === 0) {
+				return;
 			}
+			const previous = cy.getElementById(nodeId(steps[index - 1].pageId));
+			if (!existed) {
+				// point de départ près de l'étape précédente ; fcose l'affine ensuite
+				const position = previous.position();
+				node.position({ x: position.x + CLUSTER_RADIUS / 2, y: position.y });
+				added = added.union(node);
+			}
+			addEdge(steps[index - 1].pageId, step.pageId).addClass('path');
 		});
 	});
+	if (added.nonempty()) {
+		layoutNewNodes(added);
+		updateGraphInfo();
+	}
 }
 
 function clearRoute() {
@@ -426,18 +717,24 @@ async function showCommunities(withLoadingMessage = true) {
 	communitiesShown = true;
 	$('communities-button').setAttribute('aria-pressed', 'true');
 	if (withLoadingMessage) {
-		showLoading('Calcul des communautés…');
+		showLoading('On regroupe les articles qui vont ensemble…');
 	}
 	try {
 		const result = await api.communities(exploredPageIds());
 		if (version !== communitiesVersion) {
 			return;
 		}
-		const communities = result.communities.map((community, index) => ({
-			...community,
-			color: communityColor(index),
-			nodes: cy.collection(community.pageIds.map((pageId) => cy.getElementById(nodeId(pageId)))),
-		}));
+		const communities = result.communities
+			.map((community) => ({
+				...community,
+				// seuls les articles affichés : les liens masqués font partie du calcul, pas du graphe
+				nodes: cy.collection(community.pageIds
+					.map((pageId) => cy.getElementById(nodeId(pageId)))
+					.filter((node) => node.nonempty())),
+			}))
+			// une communauté faite uniquement d'articles masqués n'a rien à montrer
+			.filter((community) => community.nodes.nonempty())
+			.map((community, index) => ({ ...community, color: communityColor(index) }));
 		colorCommunities(communities);
 		renderCommunityList(result.method, communities);
 		if (withLoadingMessage) {
@@ -485,7 +782,7 @@ function renderCommunityList(method, communities) {
 		name.textContent = communityName(community);
 		const size = document.createElement('span');
 		size.className = 'size';
-		size.textContent = `${community.pageIds.length} articles`;
+		size.textContent = `${formatCount(community.pageIds.length)} articles`;
 		button.append(swatch, name, size);
 		button.addEventListener('click', () => focusCommunity(community));
 		item.append(button);
@@ -536,12 +833,20 @@ function hideSuggestions() {
 	// Une réponse réseau encore en route ne doit pas rouvrir la liste.
 	searchVersion++;
 	suggestions.hidden = true;
+	suggestions.replaceChildren();
+	suggestions.removeAttribute('aria-busy');
 	input.setAttribute('aria-expanded', 'false');
 	input.removeAttribute('aria-activedescendant');
-	for (const item of suggestions.querySelectorAll('[role="option"]')) {
-		item.classList.remove('active');
-		item.setAttribute('aria-selected', 'false');
-	}
+}
+
+/** « On cherche… » dans la liste, le temps que les suggestions arrivent. */
+function showSearchLoading() {
+	const loading = document.createElement('li');
+	loading.className = 'loading';
+	loading.textContent = 'On cherche…';
+	suggestions.replaceChildren(loading);
+	suggestions.setAttribute('aria-busy', 'true');
+	suggestions.hidden = false;
 }
 
 input.addEventListener('input', () => {
@@ -552,6 +857,7 @@ input.addEventListener('input', () => {
 	}
 	const version = searchVersion;
 	searchTimer = setTimeout(() => search(query, version), 600);
+	showSearchLoading();
 });
 
 async function search(query, version) {
@@ -563,6 +869,7 @@ async function search(query, version) {
 		renderSuggestions(results);
 	} catch (error) {
 		if (version === searchVersion) {
+			hideSuggestions();
 			showError(error);
 		}
 	}
@@ -570,6 +877,7 @@ async function search(query, version) {
 
 function renderSuggestions(results) {
 	suggestions.replaceChildren();
+	suggestions.removeAttribute('aria-busy');
 	if (results.length === 0) {
 		const empty = document.createElement('li');
 		empty.className = 'empty';

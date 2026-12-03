@@ -3,73 +3,115 @@
 <head>
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
-	<title>Atlas Wikipédia</title>
+	<title>Atlas · Wikipédia, mais en carte</title>
 	<link rel="stylesheet" href="style.css">
 </head>
-<body>
+<!-- « home » : page d'accueil, recherche au centre. Retirée à la première recherche (voir showHome dans app.js). -->
+<body class="home">
 	<header class="topbar">
-		<h1 class="brand">Atlas Wikipédia</h1>
+		<button id="home-link" class="brand" type="button" title="Revenir à l'accueil">Atlas</button>
+
+		<div class="hero">
+			<p class="eyebrow">Gratuit, sans compte, sans pub</p>
+			<h1>Wikipédia, mais en carte.</h1>
+			<p class="tagline">
+				Tape un sujet. On te montre tout ce qu'il touche, de lien en lien.
+				Prévois un peu de temps, ça part vite en exploration.
+			</p>
+		</div>
+
 		<div class="search">
-			<input id="search-input" type="search" placeholder="Chercher un article (2 caractères minimum)…"
+			<input id="search-input" type="search" placeholder="Paris, Moteur Diesel, Mozart…"
 				autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false"
 				aria-label="Chercher un article" aria-controls="suggestions">
 			<ul id="suggestions" class="suggestions" role="listbox" hidden></ul>
 		</div>
+
+		<p class="ideas">
+			Pas d'idée ? Essaie
+			<button class="idea mint" type="button" data-title="Tour Eiffel">Tour Eiffel</button>
+			<button class="idea peach" type="button" data-title="Jazz">Jazz</button>
+			<button class="idea lilac" type="button" data-title="Wolfgang Amadeus Mozart">Mozart</button>
+		</p>
+
+		<ol class="steps">
+			<li>
+				<strong>Cherche</strong>
+				<span>Un article, n'importe lequel. Même « Raclette ».</span>
+			</li>
+			<li>
+				<strong>Explore</strong>
+				<span>Double-clique sur un article pour ouvrir ses voisins.</span>
+			</li>
+			<li>
+				<strong>Relie</strong>
+				<span>Trouve le plus court chemin entre deux idées.</span>
+			</li>
+		</ol>
 	</header>
 
 	<main class="layout">
 		<section class="graph-area">
 			<div id="graph" class="graph" aria-label="Graphe des articles"></div>
-			<p id="empty-state" class="empty-state">Cherchez un article pour afficher ses liens.</p>
-
-			<div id="route" class="route" role="status" hidden>
-				<span>Départ : <strong id="route-from">—</strong></span>
-				<span>Arrivée : <strong id="route-to">—</strong></span>
-				<span id="route-result" class="route-result"></span>
-				<button id="route-clear" type="button">Effacer</button>
+			<p id="empty-state" class="empty-state">Cherche un article pour commencer.</p>
+			<div id="graph-loading" class="graph-loading" role="status" hidden>
+				<span class="spinner" aria-hidden="true"></span>
+				<span id="graph-loading-text"></span>
 			</div>
 
-			<aside id="communities" class="communities" aria-label="Communautés" hidden>
-				<div class="communities-header">
+			<div id="route" class="route pill" role="status" hidden>
+				<span class="route-ends"><strong id="route-from">—</strong> → <strong id="route-to">—</strong></span>
+				<span id="route-result" class="route-result"></span>
+				<button id="route-clear" class="icon-button" type="button" aria-label="Effacer le chemin">×</button>
+			</div>
+
+			<aside id="communities" class="communities card" aria-label="Communautés" hidden>
+				<div class="card-header">
 					<strong>Communautés</strong>
-					<button id="communities-close" class="close" type="button" aria-label="Masquer les communautés">×</button>
+					<button id="communities-close" class="icon-button" type="button"
+						aria-label="Masquer les communautés">×</button>
 				</div>
-				<p id="communities-method" class="communities-method"></p>
+				<p id="communities-method" class="muted"></p>
 				<ol id="community-list" class="community-list"></ol>
-				<button id="communities-all" type="button">Tout afficher</button>
+				<button id="communities-all" type="button">Tout revoir</button>
 			</aside>
 
-			<div class="graph-tools">
-				<button id="fit-button" type="button" title="Recentrer le graphe">Recentrer</button>
+			<div class="graph-tools pill">
+				<button id="fit-button" type="button" title="Voir tout le graphe">Recentrer</button>
 				<button id="communities-button" type="button" aria-pressed="false" disabled
-					title="Colorer le graphe par communautés">Communautés</button>
+					title="Colorer les articles par groupes">Communautés</button>
+				<button id="legend-button" type="button" aria-pressed="false" aria-controls="legend">Légende</button>
 				<span id="graph-stats" class="graph-stats"></span>
 			</div>
 
-			<ul id="legend" class="legend" aria-label="Légende" hidden>
-				<li><span class="mark start"></span>Départ de la recherche</li>
-				<li><span class="mark explored"></span>Exploré</li>
-				<li><span class="mark leaf"></span>Non exploré</li>
-				<li><span class="mark disambiguation"></span>Homonymie</li>
+			<ul id="legend" class="legend card" aria-label="Légende" hidden>
+				<li><span class="mark start"></span>Point de départ</li>
+				<li><span class="mark explored"></span>Liens affichés</li>
+				<li><span class="mark leaf"></span>Pas encore ouvert</li>
+				<li><span class="mark disambiguation"></span>Plusieurs sens</li>
+				<li><span class="mark link"></span>Lien</li>
+				<li><span class="mark cross"></span>Lien entre deux groupes</li>
 				<li><span class="mark path"></span>Plus court chemin</li>
 			</ul>
 		</section>
 
 		<aside id="panel" class="panel" hidden>
-			<button id="panel-close" class="panel-close" type="button" aria-label="Fermer le panneau">×</button>
+			<button id="panel-close" class="icon-button panel-close" type="button" aria-label="Fermer le panneau">×</button>
 			<img id="panel-image" class="panel-image" alt="" hidden>
 			<h2 id="panel-title"></h2>
 			<p id="panel-description" class="panel-description"></p>
-			<p id="panel-warning" class="panel-warning" hidden>Page d'homonymie : elle ne peut pas être explorée.</p>
+			<p id="panel-warning" class="panel-warning" hidden>
+				Plusieurs sens pour ce mot : cette page sert d'aiguillage, on ne l'ouvre pas.
+			</p>
 			<p id="panel-extract" class="panel-extract"></p>
 			<div class="panel-actions">
-				<button id="explore-button" type="button" class="primary">Explorer ce nœud</button>
-				<a id="wikipedia-link" target="_blank" rel="noopener">Ouvrir dans Wikipédia</a>
-			</div>
-			<div class="panel-route">
-				<span>Plus court chemin :</span>
-				<button id="route-from-button" type="button">Partir d'ici</button>
-				<button id="route-to-button" type="button">Aller ici</button>
+				<button id="explore-button" type="button" class="primary">Voir ses liens</button>
+				<button id="more-button" type="button" hidden></button>
+				<div class="panel-route">
+					<button id="route-from-button" type="button">Départ</button>
+					<button id="route-to-button" type="button">Arrivée</button>
+				</div>
+				<a id="wikipedia-link" target="_blank" rel="noopener">Lire sur Wikipédia</a>
 			</div>
 		</aside>
 	</main>
@@ -77,6 +119,10 @@
 	<div id="status" class="status" role="status" hidden></div>
 
 	<script src="vendor/cytoscape-3.33.1.min.js"></script>
+	<!-- Placement fcose : layout-base et cose-base d'abord, dont il dépend. -->
+	<script src="vendor/layout-base-2.0.1.js"></script>
+	<script src="vendor/cose-base-2.2.0.js"></script>
+	<script src="vendor/cytoscape-fcose-2.2.0.js"></script>
 	<script type="module" src="app.js"></script>
 </body>
 </html>
