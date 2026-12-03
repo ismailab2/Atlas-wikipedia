@@ -224,6 +224,190 @@ button:disabled {
 	color: var(--accent);
 }
 
+.panel-route {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	margin-top: 16px;
+	padding-top: 16px;
+	border-top: 1px solid var(--border);
+	color: var(--muted);
+	font-size: 14px;
+}
+
+/* Plus court chemin */
+.route {
+	position: absolute;
+	top: 12px;
+	left: 12px;
+	right: 12px;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 16px;
+	max-width: 720px;
+	padding: 8px 12px;
+	background: var(--surface);
+	border: 1px solid var(--border);
+	border-radius: 6px;
+	box-shadow: 0 4px 12px rgb(0 0 0 / 0.08);
+	font-size: 14px;
+}
+
+/* Le bandeau du chemin laisse la place à la liste des communautés. */
+.route:has(~ .communities:not([hidden])) {
+	right: 304px;
+}
+
+.route-result {
+	flex: 1;
+	min-width: 200px;
+	color: var(--muted);
+	overflow-wrap: anywhere;
+}
+
+/* Communautés */
+.communities {
+	position: absolute;
+	top: 12px;
+	right: 12px;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	width: 280px;
+	/* laisse la place à la légende, en bas à droite */
+	max-height: calc(100% - 200px);
+	padding: 12px;
+	background: var(--surface);
+	border: 1px solid var(--border);
+	border-radius: 6px;
+	box-shadow: 0 4px 12px rgb(0 0 0 / 0.08);
+}
+
+.communities-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+}
+
+.communities .close {
+	padding: 0 8px;
+	font-size: 18px;
+	line-height: 1.4;
+}
+
+.communities-method {
+	margin: 0;
+	color: var(--muted);
+	font-size: 13px;
+}
+
+.community-list {
+	flex: 1;
+	min-height: 0;
+	margin: 0;
+	padding: 0;
+	overflow-y: auto;
+	list-style: none;
+}
+
+.community-list button {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	padding: 6px 8px;
+	border: none;
+	text-align: left;
+}
+
+.community-list button:hover {
+	background: var(--bg);
+}
+
+.community-list .swatch {
+	flex-shrink: 0;
+	width: 14px;
+	height: 14px;
+	border-radius: 50%;
+}
+
+.community-list .name {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.community-list .size {
+	color: var(--muted);
+	font-size: 13px;
+	white-space: nowrap;
+}
+
+button[aria-pressed="true"] {
+	background: var(--accent-soft);
+	border-color: var(--accent);
+}
+
+/* Légende */
+.legend {
+	position: absolute;
+	right: 12px;
+	bottom: 12px;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	margin: 0;
+	padding: 8px 12px;
+	list-style: none;
+	background: rgb(255 255 255 / 0.9);
+	border: 1px solid var(--border);
+	border-radius: 6px;
+	color: var(--muted);
+	font-size: 13px;
+}
+
+.legend li {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.legend .mark {
+	display: inline-block;
+	flex-shrink: 0;
+	width: 12px;
+	height: 12px;
+	border-radius: 50%;
+	background: #94a3b8;
+}
+
+.legend .mark.explored {
+	background: #2563eb;
+}
+
+.legend .mark.start {
+	width: 14px;
+	height: 14px;
+	border-radius: 0;
+	background: #2563eb;
+	clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
+}
+
+.legend .mark.disambiguation {
+	background: #fff;
+	border: 2px dashed #94a3b8;
+}
+
+.legend .mark.path {
+	height: 4px;
+	border-radius: 2px;
+	background: #f97316;
+}
+
 /* Messages */
 .status {
 	position: fixed;
@@ -236,6 +420,30 @@ button:disabled {
 	color: #fff;
 	border-radius: 6px;
 	box-shadow: 0 8px 24px rgb(0 0 0 / 0.2);
+}
+
+/* Requête en cours : le message reste affiché, avec un point qui clignote. */
+.status.loading::before {
+	content: "";
+	display: inline-block;
+	width: 8px;
+	height: 8px;
+	margin-right: 8px;
+	border-radius: 50%;
+	background: #fff;
+	animation: pulse 1s ease-in-out infinite;
+}
+
+@keyframes pulse {
+	50% {
+		opacity: 0.2;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.status.loading::before {
+		animation: none;
+	}
 }
 
 .status.error {

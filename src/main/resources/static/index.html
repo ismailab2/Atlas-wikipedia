@@ -21,10 +21,38 @@
 		<section class="graph-area">
 			<div id="graph" class="graph" aria-label="Graphe des articles"></div>
 			<p id="empty-state" class="empty-state">Cherchez un article pour afficher ses liens.</p>
+
+			<div id="route" class="route" role="status" hidden>
+				<span>Départ : <strong id="route-from">—</strong></span>
+				<span>Arrivée : <strong id="route-to">—</strong></span>
+				<span id="route-result" class="route-result"></span>
+				<button id="route-clear" type="button">Effacer</button>
+			</div>
+
+			<aside id="communities" class="communities" aria-label="Communautés" hidden>
+				<div class="communities-header">
+					<strong>Communautés</strong>
+					<button id="communities-close" class="close" type="button" aria-label="Masquer les communautés">×</button>
+				</div>
+				<p id="communities-method" class="communities-method"></p>
+				<ol id="community-list" class="community-list"></ol>
+				<button id="communities-all" type="button">Tout afficher</button>
+			</aside>
+
 			<div class="graph-tools">
 				<button id="fit-button" type="button" title="Recentrer le graphe">Recentrer</button>
+				<button id="communities-button" type="button" aria-pressed="false" disabled
+					title="Colorer le graphe par communautés">Communautés</button>
 				<span id="graph-stats" class="graph-stats"></span>
 			</div>
+
+			<ul id="legend" class="legend" aria-label="Légende" hidden>
+				<li><span class="mark start"></span>Départ de la recherche</li>
+				<li><span class="mark explored"></span>Exploré</li>
+				<li><span class="mark leaf"></span>Non exploré</li>
+				<li><span class="mark disambiguation"></span>Homonymie</li>
+				<li><span class="mark path"></span>Plus court chemin</li>
+			</ul>
 		</section>
 
 		<aside id="panel" class="panel" hidden>
@@ -37,6 +65,11 @@
 			<div class="panel-actions">
 				<button id="explore-button" type="button" class="primary">Explorer ce nœud</button>
 				<a id="wikipedia-link" target="_blank" rel="noopener">Ouvrir dans Wikipédia</a>
+			</div>
+			<div class="panel-route">
+				<span>Plus court chemin :</span>
+				<button id="route-from-button" type="button">Partir d'ici</button>
+				<button id="route-to-button" type="button">Aller ici</button>
 			</div>
 		</aside>
 	</main>
