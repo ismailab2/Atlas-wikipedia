@@ -93,8 +93,8 @@ public class ArticleSummaryService {
         article.applySummary(
                 text(summary, "description"),
                 text(summary, "extract"),
-                text(summary.path("thumbnail"), "source"),
-                text(summary.path("content_urls").path("desktop"), "page"),
+                WikimediaUrls.safe(text(summary.path("thumbnail"), "source")),
+                WikimediaUrls.safe(text(summary.path("content_urls").path("desktop"), "page")),
                 parseInstant(text(summary, "timestamp")),
                 Instant.now());
         return toResponse(articleRepository.save(article), false);
@@ -126,10 +126,11 @@ public class ArticleSummaryService {
                 || (article.getDescription() != null && !article.getDescription().isBlank());
     }
 
+    /** Les liens sont revérifiés à la sortie aussi : le cache peut contenir des valeurs écrites avant ce contrôle. */
     private static SummaryResponse toResponse(Article article, boolean fromCache) {
         return new SummaryResponse(article.getPageId(), article.getTitle(), article.getDescription(),
-                article.getExtract(), article.getThumbnailUrl(), article.getWikipediaUrl(),
-                article.isDisambiguation(), fromCache);
+                article.getExtract(), WikimediaUrls.safe(article.getThumbnailUrl()),
+                WikimediaUrls.safe(article.getWikipediaUrl()), article.isDisambiguation(), fromCache);
     }
 
     /** Valeur texte d'un champ, ou {@code null} s'il est absent ou vide. */
