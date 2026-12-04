@@ -24,6 +24,13 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
 
+/**
+ * Vérifie qu'un article existe sur Wikipédia et donne son identité à jour : identifiant, titre canonique et statut
+ * de page d'homonymie. Les redirections sont suivies et mémorisées.
+ *
+ * <p>Une identité en cache depuis moins de {@link #CACHE_TTL} est réutilisée sans appel à Wikipédia. Si Wikipédia
+ * ne répond pas, une identité plus ancienne est acceptée.
+ */
 @Service
 public class ArticleVerificationService {
 
@@ -33,6 +40,7 @@ public class ArticleVerificationService {
     private static final String VERIFY_BY_TITLE = "?action=query&titles={title}&redirects=1"
             + "&prop=info|pageprops&ppprop=disambiguation&format=json&formatversion=2";
 
+    /** Durée pendant laquelle l'identité d'un article ou une redirection en cache est considérée comme à jour. */
     private static final Duration CACHE_TTL = Duration.ofDays(30);
 
     private final WikipediaClient wikipediaClient;
@@ -48,6 +56,22 @@ public class ArticleVerificationService {
         this.redirectRepository = redirectRepository;
     }
 
+    /**
+     * Identité d'un article à partir de son identifiant.
+     *
+     * <p>Précondition : {@code pageId} est strictement positif.
+     *
+     * <p>Postconditions :
+     * <ul>
+     *   <li>si {@code pageId} est une redirection, c'est l'article cible qui est renvoyé ;</li>
+     *   <li>après un appel à Wikipédia, l'article est en base, ainsi que les redirections suivies.</li>
+     * </ul>
+     *
+     * @param pageId identifiant Wikipédia
+     * @return l'identité de l'article
+     * @throws ArticleNotFoundException      si l'article n'existe pas ou est invalide
+     * @throws WikipediaUnavailableException si Wikipédia ne répond pas et que l'article n'est pas en cache
+     */
     @Transactional
     public WikiPage verify(long pageId) {
         Optional<Article> cached = articleRepository.findById(pageId);
@@ -61,6 +85,20 @@ public class ArticleVerificationService {
         }
     }
 
+    /**
+     * Identité d'un article à partir de son titre exact, en suivant les redirections (« USA » → États-Unis).
+     *
+     * <p>Précondition : {@code title} n'est ni vide ni nul, et ne contient pas {@code |} (séparateur de titres de
+     * l'API MediaWiki, qui ferait chercher plusieurs articles à la fois).
+     *
+     * <p>Postcondition : après un appel à Wikipédia, l'article est en base, ainsi que la redirection suivie.
+     *
+     * @param title titre saisi par l'utilisateur
+     * @return l'identité de l'article cible
+     * @throws InvalidRequestException       si le titre ne respecte pas la précondition
+     * @throws ArticleNotFoundException      si aucun article ne porte ce titre
+     * @throws WikipediaUnavailableException si Wikipédia ne répond pas et que le titre n'est pas en cache
+     */
     @Transactional
     public WikiPage verifyTitle(String title) {
         if (title == null || title.isBlank() || title.contains("|")) {
@@ -79,6 +117,17 @@ public class ArticleVerificationService {
         return resolve(fetch(VERIFY_BY_TITLE, title), () -> new ArticleNotFoundException(title));
     }
 
+    /**
+     * Comme {@link #verify(long)}, mais refuse une page d'homonymie : ses liens ne mènent qu'à d'autres sens du
+     * même mot, ce qui n'a pas d'intérêt à explorer.
+     *
+     * <p>Postcondition : l'article renvoyé n'est pas une page d'homonymie.
+     *
+     * @param pageId identifiant Wikipédia
+     * @return l'identité de l'article, prêt à être exploré
+     * @throws DisambiguationPageException si c'est une page d'homonymie
+     * @throws ArticleNotFoundException    si l'article n'existe pas
+     */
     @Transactional
     public WikiPage requireExplorable(long pageId) {
         WikiPage article = verify(pageId);
@@ -88,6 +137,11 @@ public class ArticleVerificationService {
         return article;
     }
 
+    /**
+     * Lit la page renvoyée par Wikipédia et mémorise l'article et ses redirections.
+     *
+     * @throws ArticleNotFoundException celle fournie par {@code notFound}, si la page est absente ou invalide
+     */
     private WikiPage resolve(JsonNode root, Supplier<ArticleNotFoundException> notFound) {
         JsonNode query = root.path("query");
         JsonNode page = query.path("pages").path(0);
@@ -104,6 +158,7 @@ public class ArticleVerificationService {
         return article;
     }
 
+    /** L'article cible d'une redirection en cache et encore à jour, s'il est lui-même en base. */
     private Optional<WikiPage> cachedRedirect(String title) {
         Instant now = Instant.now();
         return redirectRepository.findById(title)
@@ -120,6 +175,11 @@ public class ArticleVerificationService {
         return new WikiPage(article.getPageId(), article.getTitle(), article.isDisambiguation());
     }
 
+    /**
+     * Enregistre l'article (création ou mise à jour) et fait pointer chaque redirection suivie vers lui.
+     *
+     * <p>Postconditions : l'article est en base, et chaque titre de {@code redirects} redirige vers lui.
+     */
     private void remember(WikiPage article, JsonNode redirects) {
         articleRepository.upsertAll(List.of(
                 new DiscoveredArticle(article.pageId(), article.title(), article.disambiguation())));
@@ -134,6 +194,13 @@ public class ArticleVerificationService {
         }
     }
 
+    /**
+     * Appelle l'API MediaWiki et lit le JSON de la réponse. MediaWiki peut signaler une erreur avec un statut 200 :
+     * le champ {@code error} est donc vérifié aussi.
+     *
+     * @throws IllegalStateException         sur une réponse 4xx : c'est alors un bug de notre côté
+     * @throws WikipediaUnavailableException sur une erreur MediaWiki ou une réponse illisible
+     */
     private JsonNode fetch(String uri, Object... variables) {
         ResponseEntity<String> response = wikipediaClient.get(uri, variables);
         HttpStatusCode status = response.getStatusCode();

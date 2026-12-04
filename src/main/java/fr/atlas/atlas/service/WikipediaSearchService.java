@@ -19,6 +19,10 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
+/**
+ * Recherche d'articles : titre exact (avec le cache, via {@link ArticleVerificationService}) et suggestions par
+ * préfixe (toujours en direct sur Wikipédia).
+ */
 @Service
 public class WikipediaSearchService implements SearchService {
 
@@ -36,7 +40,7 @@ public class WikipediaSearchService implements SearchService {
         this.verificationService = verificationService;
     }
 
-    /** Exact-title lookup reuses article and redirect data through article verification. */
+    /** {@inheritDoc} Réutilise les articles et redirections en cache via {@link ArticleVerificationService}. */
     @Override
     public SearchResponse search(String query, int limit) {
         try {
@@ -48,7 +52,7 @@ public class WikipediaSearchService implements SearchService {
         }
     }
 
-    /** Prefix suggestions remain live because their ranking and result set depend on the query. */
+    /** {@inheritDoc} */
     @Override
     public SearchResponse suggest(String query, int limit) {
         String uri = "?action=query"
@@ -63,6 +67,16 @@ public class WikipediaSearchService implements SearchService {
         return fetchResults(uri, limit, query, limit);
     }
 
+    /**
+     * Appelle l'API MediaWiki et transforme les pages renvoyées en résultats, dans l'ordre de pertinence de
+     * Wikipédia (champ {@code index}).
+     *
+     * <p>Postconditions : au plus {@code limit} résultats ; les pages inexistantes, invalides ou sans identifiant
+     * sont écartées.
+     *
+     * @throws WikipediaUnavailableException sur une erreur MediaWiki
+     * @throws IllegalStateException         sur une réponse 4xx ou illisible : c'est alors un bug de notre côté
+     */
     private SearchResponse fetchResults(String uri, int limit, Object... uriVariables) {
         ResponseEntity<String> response = wikipediaClient.get(uri, uriVariables);
 
