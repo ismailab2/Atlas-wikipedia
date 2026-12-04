@@ -142,6 +142,7 @@ const ERROR_MESSAGES = {
 	ARTICLE_NOT_FOUND: 'Cet article n\'existe pas (ou plus) sur Wikipédia.',
 	DISAMBIGUATION_PAGE: 'Plusieurs sens pour ce mot. Choisis le bon parmi ses liens.',
 	NETWORK_ERROR: 'Impossible de joindre Atlas. Vérifie ta connexion.',
+	TOO_MANY_REQUESTS: 'Doucement, trop de clics d\'un coup. Réessaie dans une minute.',
 	INTERNAL_ERROR: 'Quelque chose s\'est mal passé de notre côté. Réessaie.',
 };
 
@@ -182,6 +183,10 @@ function edgeId(source, target) {
 function exploredPageIds() {
 	return cy.nodes('.explored').map((node) => node.data('pageId'));
 }
+
+// Incrémenté à chaque nouveau graphe (recherche, idée, retour à l'accueil) : une réponse qui arrive pour un graphe
+// remplacé entre-temps est ignorée, au lieu de s'ajouter au nouveau.
+let graphVersion = 0;
 
 // Nombre de liens affichés à chaque exploration ; les autres restent disponibles via « Afficher plus ».
 const LINKS_PER_STEP = 50;
@@ -347,6 +352,11 @@ function updateGraphInfo() {
 	const empty = cy.nodes().empty();
 	$('empty-state').hidden = !empty;
 	$('communities-button').disabled = empty;
+	$('legend-button').disabled = empty;
+	if (empty) {
+		$('legend').hidden = true;
+		$('legend-button').setAttribute('aria-pressed', 'false');
+	}
 	const explored = cy.nodes('.explored').length;
 	$('graph-stats').textContent = empty
 		? ''
@@ -375,20 +385,41 @@ function showHome(home) {
 
 /** Ouvre l'article qui porte exactement ce titre (idées proposées sur l'accueil). */
 async function openTitle(title) {
+	const version = ++graphVersion;
 	$('search-input').value = title;
+	showHome(false);
+	showGraphLoading(`On prépare la carte de « ${title} »…`);
 	try {
 		const { results } = await api.find(title);
+		if (version !== graphVersion) {
+			return; // une autre recherche a été lancée entre-temps
+		}
 		if (results.length === 0) {
+			cancelGraphLoading();
 			showStatus(`Pas trouvé « ${title} » sur Wikipédia.`, true);
 			return;
 		}
 		startFrom(results[0].pageId);
 	} catch (error) {
-		showError(error);
+		if (version === graphVersion) {
+			cancelGraphLoading();
+			showError(error);
+		}
 	}
 }
 
+/** Abandonne le chargement en cours ; sans graphe à montrer, on revient à l'accueil. */
+function cancelGraphLoading() {
+	hideGraphLoading();
+	if (cy.nodes().empty()) {
+		showHome(true);
+	}
+}
+
+// Revenir à l'accueil abandonne le chargement en cours : sa réponse sera ignorée.
 $('home-link').addEventListener('click', () => {
+	graphVersion++;
+	hideGraphLoading();
 	showHome(true);
 	$('search-input').focus();
 });
@@ -398,22 +429,29 @@ for (const idea of document.querySelectorAll('.idea')) {
 
 /** Nouvelle recherche : le graphe est remplacé, ainsi que le chemin et les communautés affichés. */
 async function startFrom(pageId) {
+	const version = ++graphVersion;
 	showHome(false);
 	// Le titre choisi est déjà dans la barre de recherche quand on arrive ici.
 	showGraphLoading(`On prépare la carte de « ${$('search-input').value} »…`);
 	try {
 		const response = await api.links(pageId);
+		if (version !== graphVersion) {
+			return; // une recherche plus récente, ou un retour à l'accueil, a pris le relais
+		}
 		clearRoute();
 		hideCommunities();
 		cy.elements().remove();
 		hiddenLinks.clear();
+		loadingPageIds.clear();
 		addLinks(response);
 		cy.getElementById(nodeId(response.article.pageId)).addClass('start');
 		selectNode(response.article.pageId);
-	} catch (error) {
-		showError(error);
-	} finally {
 		hideGraphLoading();
+	} catch (error) {
+		if (version === graphVersion) {
+			cancelGraphLoading();
+			showError(error);
+		}
 	}
 }
 
@@ -451,6 +489,7 @@ async function explore(pageId) {
 	if (loadingPageIds.has(pageId)) {
 		return;
 	}
+	const version = graphVersion;
 	loadingPageIds.add(pageId);
 	refreshPanelButtons();
 	const node = cy.getElementById(nodeId(pageId));
@@ -459,17 +498,24 @@ async function explore(pageId) {
 	try {
 		// Le déplacement et la requête se font en même temps : l'article est isolé quand ses liens arrivent.
 		const [response] = await Promise.all([api.links(pageId), isolate(node)]);
+		if (version !== graphVersion) {
+			return; // le graphe a été remplacé : ces liens appartiennent à l'ancien
+		}
 		const shown = addLinks(response);
 		showStatus(linksAddedMessage(pageId, shown));
 		selectNode(pageId);
 		focusOnCluster(pageId);
 		refreshAnalyses();
 	} catch (error) {
-		showError(error);
+		if (version === graphVersion) {
+			showError(error);
+		}
 	} finally {
 		stopPulse();
-		loadingPageIds.delete(pageId);
-		refreshPanelButtons();
+		if (version === graphVersion) {
+			loadingPageIds.delete(pageId);
+			refreshPanelButtons();
+		}
 	}
 }
 
@@ -541,11 +587,12 @@ async function openPanel(pageId) {
 		$('panel-description').textContent = summary.description ?? '';
 		$('panel-extract').textContent = summary.extract ?? 'Pas de résumé pour cet article.';
 		$('panel-warning').hidden = !summary.disambiguation;
-		if (summary.thumbnailUrl) {
+		if (isWikimediaUrl(summary.thumbnailUrl)) {
 			$('panel-image').src = summary.thumbnailUrl;
+			$('panel-image').alt = `Illustration de l'article « ${summary.title} »`;
 			$('panel-image').hidden = false;
 		}
-		if (summary.wikipediaUrl) {
+		if (isWikimediaUrl(summary.wikipediaUrl)) {
 			$('wikipedia-link').href = summary.wikipediaUrl;
 			$('wikipedia-link').hidden = false;
 		}
@@ -554,6 +601,29 @@ async function openPanel(pageId) {
 		showError(error);
 	}
 }
+
+/**
+ * Vrai pour un lien https vers Wikipédia ou Wikimedia. Le back filtre déjà ces liens ; on revérifie avant de les
+ * mettre dans un href ou un src, pour ne jamais dépendre d'une seule barrière.
+ */
+function isWikimediaUrl(value) {
+	if (!value) {
+		return false;
+	}
+	try {
+		const url = new URL(value);
+		const host = url.hostname.toLowerCase();
+		return url.protocol === 'https:' && url.username === ''
+			&& ['wikipedia.org', 'wikimedia.org'].some((domain) => host === domain || host.endsWith(`.${domain}`));
+	} catch {
+		return false;
+	}
+}
+
+// Une image qui ne charge pas est masquée plutôt que remplacée par l'icône d'image cassée.
+$('panel-image').addEventListener('error', () => {
+	$('panel-image').hidden = true;
+});
 
 /** Le panneau change la largeur du graphe : Cytoscape doit le savoir pour recadrer. */
 function setPanelVisible(visible) {

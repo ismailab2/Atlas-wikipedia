@@ -19,6 +19,10 @@ async function request(url, options = {}) {
 	if (!response.ok) {
 		throw new ApiError(body?.code ?? 'INTERNAL_ERROR', body?.message ?? `Erreur ${response.status}`);
 	}
+	// Une réponse « réussie » sans JSON (page d'un proxy, réponse coupée) ne doit pas faire planter l'appelant.
+	if (body === null) {
+		throw new ApiError('INTERNAL_ERROR', 'Réponse illisible du serveur.');
+	}
 	return body;
 }
 
