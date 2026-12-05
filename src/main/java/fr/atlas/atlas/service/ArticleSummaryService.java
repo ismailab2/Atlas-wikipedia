@@ -29,6 +29,7 @@ import java.util.Optional;
 @Service
 public class ArticleSummaryService {
 
+    /** Durée pendant laquelle un résumé en cache est considéré comme à jour. */
     private static final Duration CACHE_TTL = Duration.ofDays(30);
 
     private final WikipediaClient wikipediaClient;
@@ -48,7 +49,22 @@ public class ArticleSummaryService {
     }
 
     /**
-     * @throws ArticleNotFoundException si l'article n'existe pas
+     * Le résumé d'un article, depuis le cache ou depuis Wikipédia.
+     *
+     * <p>Précondition : {@code pageId} est strictement positif.
+     *
+     * <p>Postconditions :
+     * <ul>
+     *   <li>{@code fromCache} vaut vrai si le résumé n'a pas été demandé à Wikipédia, ou si Wikipédia n'a pas répondu
+     *   et qu'un ancien résumé utilisable était en cache ;</li>
+     *   <li>après un appel réussi à Wikipédia, le résumé et sa date de récupération sont enregistrés en base ;</li>
+     *   <li>{@code disambiguation} est vrai si Wikipédia signale une page d'homonymie, par ses propriétés ou par le
+     *   type du résumé.</li>
+     * </ul>
+     *
+     * @param pageId identifiant Wikipédia de l'article
+     * @return le résumé de l'article
+     * @throws ArticleNotFoundException      si l'article n'existe pas
      * @throws WikipediaUnavailableException si Wikipédia ne répond pas et que le résumé n'est pas en cache
      */
     public SummaryResponse getSummary(long pageId) {
@@ -67,11 +83,24 @@ public class ArticleSummaryService {
         }
     }
 
-    /** Résumé à partir d'un titre ; les redirections sont suivies (« USA » → États-Unis). */
+    /**
+     * Résumé à partir d'un titre ; les redirections sont suivies (« USA » → États-Unis).
+     *
+     * @param title titre exact de l'article ou d'une redirection
+     * @return le résumé de l'article cible ; voir {@link #getSummary(long)}
+     * @throws fr.atlas.atlas.exception.InvalidRequestException si le titre est vide ou contient {@code |}
+     * @throws ArticleNotFoundException                         si aucun article ne porte ce titre
+     */
     public SummaryResponse getSummaryByTitle(String title) {
         return getSummary(verificationService.verifyTitle(title).pageId());
     }
 
+    /**
+     * Demande le résumé à Wikipédia, puis l'enregistre.
+     *
+     * <p>Si l'article est déjà en base, son titre est utilisé directement : un seul appel à Wikipédia au lieu de
+     * deux. Si ce titre ne mène plus au même article (renommage), on revérifie l'identifiant d'abord.
+     */
     private SummaryResponse fetchAndStore(long pageId, Optional<Article> cached) {
         if (cached.isPresent()) {
             Article known = cached.get();
@@ -86,6 +115,11 @@ public class ArticleSummaryService {
         return store(pageId, page.disambiguation(), summary);
     }
 
+    /**
+     * Enregistre le résumé dans la ligne de l'article.
+     *
+     * <p>Précondition : l'article existe en base (créé lors de sa vérification).
+     */
     private SummaryResponse store(long pageId, boolean disambiguation, JsonNode summary) {
         Article article = articleRepository.findById(pageId)
                 .orElseThrow(() -> new ArticleNotFoundException(pageId));
@@ -100,6 +134,13 @@ public class ArticleSummaryService {
         return toResponse(articleRepository.save(article), false);
     }
 
+    /**
+     * Appelle {@code page/summary} de l'API REST de Wikipédia.
+     *
+     * @return le JSON du résumé ; vide si Wikipédia répond 404
+     * @throws IllegalStateException         sur une autre réponse 4xx : c'est alors un bug de notre côté
+     * @throws WikipediaUnavailableException si la réponse est illisible
+     */
     private Optional<JsonNode> fetchSummary(String title) {
         ResponseEntity<String> response = wikipediaClient.get(summaryUrl, title);
         HttpStatusCode status = response.getStatusCode();
@@ -121,6 +162,7 @@ public class ArticleSummaryService {
                 && article.getSummaryFetchedAt().isAfter(Instant.now().minus(CACHE_TTL));
     }
 
+    /** Vrai si l'article a au moins une introduction ou une description à afficher. */
     private boolean hasUsableSummary(Article article) {
         return (article.getExtract() != null && !article.getExtract().isBlank())
                 || (article.getDescription() != null && !article.getDescription().isBlank());
@@ -139,6 +181,7 @@ public class ArticleSummaryService {
         return value == null || value.isBlank() ? null : value;
     }
 
+    /** Date ISO-8601 de Wikipédia, ou {@code null} si elle est absente ou illisible. */
     private static Instant parseInstant(String value) {
         try {
             return value == null ? null : Instant.parse(value);

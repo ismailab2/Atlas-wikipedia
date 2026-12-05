@@ -31,10 +31,25 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** Article links and summaries, with Wikipedia data cached in PostgreSQL. */
+/**
+ * Liens et résumés des articles, avec un cache PostgreSQL devant Wikipédia : ce service joue le rôle de
+ * <em>proxy</em> entre l'application et l'API MediaWiki.
+ *
+ * <p>Pour les liens d'un article :
+ * <ol>
+ *   <li>en cache depuis moins de {@link #CACHE_TTL} : réponse directe, sans appel à Wikipédia ;</li>
+ *   <li>sinon : récupération de tous les liens sur Wikipédia (avec pagination), puis mise à jour du cache ;</li>
+ *   <li>si Wikipédia ne répond pas mais qu'une ancienne version est en cache : on la renvoie quand même, signalée
+ *   par {@code fromCache = true}.</li>
+ * </ol>
+ *
+ * <p>Les appels à Wikipédia se font hors transaction : seule l'écriture du cache est transactionnelle, pour ne pas
+ * bloquer une connexion à la base pendant plusieurs secondes.
+ */
 @Service
 public class CachedArticleService implements ArticleService {
 
+	/** Durée pendant laquelle les liens en cache sont considérés comme à jour. */
 	private static final Duration CACHE_TTL = Duration.ofDays(30);
 	private static final String LINKS_QUERY = "?action=query&generator=links&pageids={pageId}"
 			+ "&gplnamespace=0&gpllimit=max&redirects=1&prop=pageprops"
@@ -65,6 +80,12 @@ public class CachedArticleService implements ArticleService {
 		this.transactionTemplate = transactionTemplate;
 	}
 
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>Postcondition supplémentaire : {@code fromCache} vaut vrai si aucun appel de liens à Wikipédia n'a abouti,
+	 * et {@code fetchedAt} donne alors l'âge des données renvoyées.
+	 */
 	@Override
 	public LinksResponse getLinks(long pageId) {
 		WikiPage verified = verificationService.requireExplorable(pageId);
@@ -88,11 +109,13 @@ public class CachedArticleService implements ArticleService {
 		}
 	}
 
+	/** {@inheritDoc} Délégué à {@link ArticleSummaryService}. */
 	@Override
 	public SummaryResponse getSummary(long pageId) {
 		return summaryService.getSummary(pageId);
 	}
 
+	/** Vrai si les liens de l'article ont été récupérés il y a moins de {@link #CACHE_TTL}. */
 	private boolean hasFreshLinks(Article article) {
 		return article.getLinksFetchedAt() != null
 				&& article.getLinksFetchedAt().plus(CACHE_TTL).isAfter(Instant.now());
@@ -114,6 +137,21 @@ public class CachedArticleService implements ArticleService {
 				links.size(), fromCache, source.getLinksFetchedAt());
 	}
 
+	/**
+	 * Récupère tous les liens d'un article sur Wikipédia, page de résultats après page de résultats, sans rien
+	 * écrire en base.
+	 *
+	 * <p>Postconditions :
+	 * <ul>
+	 *   <li>les articles inexistants (liens rouges) et invalides sont écartés ;</li>
+	 *   <li>chaque article apparaît une seule fois, même s'il revient sur plusieurs pages de résultats ;</li>
+	 *   <li>les redirections rencontrées sont renvoyées à part (titre d'origine → titre cible).</li>
+	 * </ul>
+	 *
+	 * @throws WikipediaUnavailableException si Wikipédia ne répond pas, renvoie une erreur MediaWiki, une réponse
+	 *                                       illisible, ou deux fois le même curseur de pagination (boucle infinie)
+	 * @throws IllegalStateException         si Wikipédia refuse la requête (4xx) : c'est alors un bug de notre côté
+	 */
 	private LinkSnapshot fetchLinks(long pageId) {
 		Map<Long, DiscoveredArticle> discovered = new LinkedHashMap<>();
 		Map<String, String> redirects = new LinkedHashMap<>();
@@ -162,6 +200,10 @@ public class CachedArticleService implements ArticleService {
 		return new LinkSnapshot(List.copyOf(discovered.values()), redirects);
 	}
 
+	/**
+	 * Lit le JSON d'une réponse MediaWiki réussie. MediaWiki peut signaler une erreur avec un statut 200 : le champ
+	 * {@code error} est donc vérifié aussi.
+	 */
 	private JsonNode parseSuccessfulResponse(ResponseEntity<String> response) {
 		HttpStatusCode status = response.getStatusCode();
 		if (!status.is2xxSuccessful()) {
@@ -179,6 +221,7 @@ public class CachedArticleService implements ArticleService {
 		}
 	}
 
+	/** Les pages d'une réponse, qu'elles arrivent en tableau ({@code formatversion=2}) ou en objet. */
 	private static List<JsonNode> pageNodes(JsonNode pages) {
 		List<JsonNode> result = new ArrayList<>();
 		if (pages.isArray()) {
@@ -189,6 +232,18 @@ public class CachedArticleService implements ArticleService {
 		return result;
 	}
 
+	/**
+	 * Remplace en base les liens de {@code source} par ceux de {@code snapshot}. Appelé dans une transaction : en
+	 * cas d'erreur, l'ancien cache reste intact.
+	 *
+	 * <p>Postconditions :
+	 * <ul>
+	 *   <li>chaque article cité existe dans la table {@code article} (créé ou mis à jour) ;</li>
+	 *   <li>les liens de {@code source} sont exactement ceux du snapshot, sans lien vers elle-même ;</li>
+	 *   <li>chaque redirection dont la cible est connue est enregistrée ;</li>
+	 *   <li>la date de récupération des liens de {@code source} vaut maintenant.</li>
+	 * </ul>
+	 */
 	private void synchronizeCache(Article source, LinkSnapshot snapshot) {
 		List<DiscoveredArticle> targets = snapshot.articles().stream()
 				.filter(article -> article.pageId() != source.getPageId())
@@ -223,6 +278,12 @@ public class CachedArticleService implements ArticleService {
 		articleRepository.saveAndFlush(source);
 	}
 
+	/**
+	 * Les liens d'un article tels que Wikipédia les a renvoyés, avant leur écriture en base.
+	 *
+	 * @param articles  articles cités, sans doublon
+	 * @param redirects redirections rencontrées : titre d'origine → titre cible
+	 */
 	private record LinkSnapshot(List<DiscoveredArticle> articles, Map<String, String> redirects) {
 	}
 }
