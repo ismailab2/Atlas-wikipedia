@@ -138,8 +138,7 @@ public class ArticleSummaryService {
      * Appelle {@code page/summary} de l'API REST de Wikipédia.
      *
      * @return le JSON du résumé ; vide si Wikipédia répond 404
-     * @throws IllegalStateException         sur une autre réponse 4xx : c'est alors un bug de notre côté
-     * @throws WikipediaUnavailableException si la réponse est illisible
+     * @throws WikipediaUnavailableException sur une autre réponse 4xx ou une réponse illisible
      */
     private Optional<JsonNode> fetchSummary(String title) {
         ResponseEntity<String> response = wikipediaClient.get(summaryUrl, title);
@@ -148,7 +147,8 @@ public class ArticleSummaryService {
             return Optional.empty();
         }
         if (!status.is2xxSuccessful()) {
-            throw new IllegalStateException("Requête refusée par Wikipédia : " + status);
+            throw new WikipediaUnavailableException(
+                    new IllegalStateException("Requête refusée par Wikipédia : " + status));
         }
         try {
             return Optional.of(objectMapper.readTree(response.getBody()));

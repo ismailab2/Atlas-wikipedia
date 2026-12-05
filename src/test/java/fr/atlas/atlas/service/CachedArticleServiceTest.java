@@ -234,12 +234,33 @@ class CachedArticleServiceTest {
 	}
 
 	@Test
-	void leveUneErreurInterneSurUneReponse4xx() {
+	void traiteUneReponse4xxCommeUneIndisponibilite() {
 		when(articleRepository.findById(MOTEUR)).thenReturn(Optional.of(moteur));
 		when(wikipediaClient.get(anyString(), any(Object[].class)))
 				.thenReturn(ResponseEntity.badRequest().body("{}"));
 
-		assertThatThrownBy(() -> service.getLinks(MOTEUR)).isInstanceOf(IllegalStateException.class);
+		assertThatThrownBy(() -> service.getLinks(MOTEUR)).isInstanceOf(WikipediaUnavailableException.class);
+	}
+
+	@Test
+	void unResumeMisEnCachePendantLaRecuperationDesLiensNEstPasEcrase() {
+		// Le résumé est enregistré par une autre requête pendant l'appel à Wikipédia pour les liens.
+		Article moteurAvecResume = new Article(MOTEUR, "Moteur", false);
+		moteurAvecResume.applySummary("machine", "Un moteur...", null, null, null, Instant.now());
+		when(articleRepository.findById(MOTEUR))
+				.thenReturn(Optional.of(moteur), Optional.of(moteurAvecResume));
+		when(articleRepository.findLinkTargets(MOTEUR)).thenReturn(List.of(diesel));
+		when(wikipediaClient.get(anyString(), any(Object[].class))).thenReturn(ResponseEntity.ok("""
+				{"query":{"pages":[{"pageid":49492,"title":"Moteur Diesel"}]}}
+				"""));
+
+		LinksResponse response = service.getLinks(MOTEUR);
+
+		ArgumentCaptor<Article> saved = ArgumentCaptor.forClass(Article.class);
+		verify(articleRepository).saveAndFlush(saved.capture());
+		assertThat(saved.getValue().getExtract()).isEqualTo("Un moteur...");
+		assertThat(saved.getValue().getLinksFetchedAt()).isNotNull();
+		assertThat(response.fetchedAt()).isEqualTo(saved.getValue().getLinksFetchedAt());
 	}
 
 	@Test

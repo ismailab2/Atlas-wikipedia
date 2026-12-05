@@ -311,12 +311,12 @@ class ArticleSummaryServiceTest {
     }
 
     @Test
-    void uneRequeteRefuseeParWikipediaEstUneErreurInterne() {
+    void uneRequeteRefuseeParWikipediaEstUneIndisponibilite() {
         when(articleRepository.findById(MOTEUR)).thenReturn(Optional.empty());
         when(verificationService.verify(MOTEUR)).thenReturn(new WikiPage(MOTEUR, "Moteur", false));
         wikipedia.stubFor(get(urlEqualTo(SUMMARY_MOTEUR)).willReturn(badRequest()));
 
-        assertThrows(IllegalStateException.class, () -> service.getSummary(MOTEUR));
+        assertThrows(WikipediaUnavailableException.class, () -> service.getSummary(MOTEUR));
     }
 
 }

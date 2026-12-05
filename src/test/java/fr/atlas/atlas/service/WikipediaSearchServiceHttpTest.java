@@ -20,6 +20,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.RestClient;
 
 import java.time.Duration;
@@ -74,7 +76,8 @@ class WikipediaSearchServiceHttpTest {
                 wikipediaClient,
                 new ObjectMapper(),
                 articleRepository,
-                redirectRepository);
+                redirectRepository,
+                new TransactionTemplate(mock(PlatformTransactionManager.class)));
         searchService = new WikipediaSearchService(
                 wikipediaClient,
                 new ObjectMapper(),
@@ -141,10 +144,17 @@ class WikipediaSearchServiceHttpTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {429, 503})
+    @ValueSource(ints = {400, 429, 503})
     void suggestionsRemontentLesErreursHttp(int status) {
         wireMockServer.stubFor(get(urlPathEqualTo("/w/api.php"))
                 .willReturn(aResponse().withStatus(status)));
+        assertThrows(WikipediaUnavailableException.class, () -> searchService.suggest("mot", 10));
+    }
+
+    @Test
+    void suggestionsTraitentUneReponseIllisibleCommeUneIndisponibilite() {
+        wireMockServer.stubFor(get(urlPathEqualTo("/w/api.php"))
+                .willReturn(aResponse().withStatus(200).withBody("<html>pas du JSON</html>")));
         assertThrows(WikipediaUnavailableException.class, () -> searchService.suggest("mot", 10));
     }
 

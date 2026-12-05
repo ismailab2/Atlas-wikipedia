@@ -22,6 +22,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -29,6 +31,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
+import static com.github.tomakehurst.wiremock.client.WireMock.badRequest;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
@@ -41,6 +44,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -74,7 +78,8 @@ class ArticleVerificationServiceTest {
 
         WikipediaClient client = new WikipediaClient(
                 new WikipediaHttpConfiguration().wikipediaRestClient(properties));
-        service = new ArticleVerificationService(client, new ObjectMapper(), articleRepository, redirectRepository);
+        service = new ArticleVerificationService(client, new ObjectMapper(), articleRepository, redirectRepository,
+                new TransactionTemplate(mock(PlatformTransactionManager.class)));
     }
 
     @AfterEach
@@ -213,6 +218,13 @@ class ArticleVerificationServiceTest {
     @Test
     void wikipediaIndisponibleDonneWikipediaUnavailable() {
         wikipedia.stubFor(get(urlPathEqualTo(API)).willReturn(serviceUnavailable()));
+
+        assertThrows(WikipediaUnavailableException.class, () -> service.verify(43029));
+    }
+
+    @Test
+    void unRefusDeWikipediaDonneWikipediaUnavailableEtNonUneErreurInterne() {
+        wikipedia.stubFor(get(urlPathEqualTo(API)).willReturn(badRequest()));
 
         assertThrows(WikipediaUnavailableException.class, () -> service.verify(43029));
     }
