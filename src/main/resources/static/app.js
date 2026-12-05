@@ -457,7 +457,9 @@ input.addEventListener('input', () => {
 });
 
 async function search(query, version) {
-    showLoading('Recherche sur Wikipédia...');
+    if (typeof showLoading === 'function') {
+        showLoading('Recherche sur Wikipédia...');
+    }
 	try {
 		const { results } = await api.search(query);
 		if (version !== searchVersion) {
@@ -472,7 +474,9 @@ async function search(query, version) {
 			showError(error);
 		}
 	} finally {
-        hideLoading();
+        if (typeof hideLoading === 'function') {
+             hideLoading();
+        }
     }
 }
 
