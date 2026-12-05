@@ -85,6 +85,7 @@ est ignorée pour ne pas remplacer les suggestions de la saisie actuelle.
 Les flèches servent à parcourir cette liste, pas à changer d'article dans le graphe.
 
 La sélection transmet le `pageId` de l'article au chargement du graphe.
+Le backend récupère les liens et le résumé sur Wikipédia et les met en cache dans PostgreSQL.
 
 ## API de suggestions
 
@@ -127,6 +128,67 @@ node --test src/test/js/search.test.cjs
 
 Ils vérifient la sélection au clic/clavier, le délai de recherche et les réponses réseau périmées,
 avec un DOM et une API simulés. Ils ne remplacent pas la vérification du graphe dans le navigateur.
+
+### Tests de bout en bout avec Playwright
+
+Points de vigilance côté CI : compatibilité avec le runner CREMI (Java 25, installation de Node et Chromium),
+services PostgreSQL/WireMock isolés, transfert du JAR depuis `verify`, caches et rapports JUnit/HTML.
+Les bibliothèques Linux restent installées à chaque job et le bénéfice du cache navigateur est à mesurer.
+
+Ces tests pilotent un vrai Chromium : saisie, flèches du clavier, sélection, graphe et résumé.
+Ils vérifient aussi qu'une panne de Wikipédia affiche un message et laisse faire une nouvelle recherche.
+Un troisième parcours recherche « Moteur », clique sur « Combustion », puis sur « Voir ses liens » :
+le graphe passe de 13 à 21 articles et de 12 à 22 liens, garde les liens de Moteur
+et ne duplique pas les articles communs. Le bouton devient « Liens affichés ».
+Le frontend, Spring Boot et PostgreSQL sont réels ; seule l'API externe Wikipédia est simulée
+avec WireMock pour avoir les mêmes réponses à chaque exécution, sans dépendre d'Internet.
+Les données sont définies dans `src/test/e2e/wikipedia.json` et `moteur.json` ; les parcours dans
+`search.spec.cjs`. Moteur utilise un jeu pédagogique fixe, pas une copie des liens actuels de Wikipédia.
+
+Prérequis : Docker en marche et Node.js 20 ou plus. Java 25 tourne dans Docker.
+Depuis la racine du dépôt (PowerShell ou terminal) :
+
+```bash
+npm ci
+npx playwright install chromium
+docker compose -p atlas-e2e -f compose.e2e.yml up --build --wait
+npm run test:e2e
+```
+
+Pour voir le navigateur exécuter les actions : `npm run test:e2e:headed`.
+Pour consulter le rapport : `npm run test:e2e:report`.
+En cas d'échec, le rapport inclut une capture et une trace des actions et requêtes.
+Le test d'exploration joint aussi deux captures « Graphe avant exploration » et « Graphe après exploration ».
+Elles montrent le dessin du canvas, qui peut manquer dans l'aperçu HTML reconstitué par Playwright.
+Dans le mode UI, consulter les pièces jointes (Attachments), ou regarder le vrai navigateur avec `--headed`.
+
+L'environnement de test utilise les ports locaux **18081** (Atlas) et **18082** (WireMock).
+Il est séparé du site habituel, sans base ni volume partagé. Pour l'arrêter et effacer ses données :
+
+```bash
+docker compose -p atlas-e2e -f compose.e2e.yml down -v
+```
+
+Après une modification du code applicatif, relancer `up --build --wait` avant les tests.
+Pour repartir d'une base vide, exécuter `down -v` puis `up --build --wait`.
+
+Dans GitLab, le job `test_e2e` suit `verify` et `test_frontend`. Il lance le JAR produit par Maven,
+avec ses propres services PostgreSQL et WireMock, puis Chromium. Une erreur fait échouer la CI.
+Le rapport JUnit apparaît dans les résultats du pipeline ; le rapport HTML et les traces sont
+conservés une semaine dans les artefacts du job. Aucun Docker imbriqué n'est nécessaire dans le runner.
+
+La CI conserve les dépendances Maven (`.m2/repository`), les archives npm (`.npm`),
+l'archive Node et les navigateurs Playwright (`.cache`). Les clés changent avec `pom.xml`,
+`package-lock.json` ou la version de Node, selon le cache. `npm ci` recrée `node_modules`
+en privilégiant les archives locales. Un cache absent ou expiré est téléchargé à nouveau.
+Les bibliothèques système Linux sont toujours installées dans chaque nouveau conteneur.
+La CI installe uniquement Chromium sans fenêtre (`--only-shell`) pour limiter le téléchargement initial.
+Le cache Chromium évite de reprendre ses binaires chez Playwright, mais restaurer ce gros cache
+peut prendre autant de temps que les télécharger : le gain est à mesurer sur le runner CREMI
+([documentation Playwright](https://playwright.dev/docs/ci#caching-browsers)).
+
+Ces trois parcours complètent les tests Java et JavaScript ; ils ne couvrent pas encore le double-clic,
+les boutons « Voir plus / Voir moins », les autres navigateurs ni la disponibilité réelle de Wikipédia.
 
 ## Organisation
 

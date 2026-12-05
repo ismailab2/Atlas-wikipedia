@@ -1,0 +1,285 @@
+{
+  "mappings": [
+    {
+      "request": {
+        "method": "GET",
+        "urlPath": "/w/api.php",
+        "queryParameters": {
+          "generator": {
+            "equalTo": "prefixsearch"
+          },
+          "gpssearch": {
+            "equalTo": "mot"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "jsonBody": {
+          "query": {
+            "pages": {
+              "43029": {
+                "pageid": 43029,
+                "ns": 0,
+                "title": "Moteur",
+                "index": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "urlPath": "/w/api.php",
+        "queryParameters": {
+          "pageids": {
+            "equalTo": "43029"
+          },
+          "prop": {
+            "equalTo": "info|pageprops"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "jsonBody": {
+          "query": {
+            "pages": [
+              {
+                "pageid": 43029,
+                "ns": 0,
+                "title": "Moteur"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "urlPath": "/w/api.php",
+        "queryParameters": {
+          "pageids": {
+            "equalTo": "43030"
+          },
+          "prop": {
+            "equalTo": "info|pageprops"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "jsonBody": {
+          "query": {
+            "pages": [
+              {
+                "pageid": 43030,
+                "ns": 0,
+                "title": "Combustion"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "urlPath": "/w/api.php",
+        "queryParameters": {
+          "pageids": {
+            "equalTo": "43029"
+          },
+          "generator": {
+            "equalTo": "links"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "jsonBody": {
+          "query": {
+            "pages": [
+              {
+                "pageid": 43030,
+                "ns": 0,
+                "title": "Combustion"
+              },
+              {
+                "pageid": 43031,
+                "ns": 0,
+                "title": "Énergie"
+              },
+              {
+                "pageid": 43032,
+                "ns": 0,
+                "title": "Énergie mécanique"
+              },
+              {
+                "pageid": 43033,
+                "ns": 0,
+                "title": "Moteur électrique"
+              },
+              {
+                "pageid": 43034,
+                "ns": 0,
+                "title": "Moteur thermique"
+              },
+              {
+                "pageid": 43035,
+                "ns": 0,
+                "title": "Automobile"
+              },
+              {
+                "pageid": 43036,
+                "ns": 0,
+                "title": "Piston"
+              },
+              {
+                "pageid": 43037,
+                "ns": 0,
+                "title": "Vilebrequin"
+              },
+              {
+                "pageid": 43038,
+                "ns": 0,
+                "title": "Carburant"
+              },
+              {
+                "pageid": 43039,
+                "ns": 0,
+                "title": "Turbine"
+              },
+              {
+                "pageid": 43040,
+                "ns": 0,
+                "title": "Générateur électrique"
+              },
+              {
+                "pageid": 43041,
+                "ns": 0,
+                "title": "Couple mécanique"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "urlPath": "/w/api.php",
+        "queryParameters": {
+          "pageids": {
+            "equalTo": "43030"
+          },
+          "generator": {
+            "equalTo": "links"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "jsonBody": {
+          "query": {
+            "pages": [
+              {
+                "pageid": 43029,
+                "ns": 0,
+                "title": "Moteur"
+              },
+              {
+                "pageid": 43031,
+                "ns": 0,
+                "title": "Énergie"
+              },
+              {
+                "pageid": 43042,
+                "ns": 0,
+                "title": "Oxygène"
+              },
+              {
+                "pageid": 43043,
+                "ns": 0,
+                "title": "Dioxyde de carbone"
+              },
+              {
+                "pageid": 43044,
+                "ns": 0,
+                "title": "Chaleur"
+              },
+              {
+                "pageid": 43045,
+                "ns": 0,
+                "title": "Réaction chimique"
+              },
+              {
+                "pageid": 43046,
+                "ns": 0,
+                "title": "Combustible"
+              },
+              {
+                "pageid": 43047,
+                "ns": 0,
+                "title": "Flamme"
+              },
+              {
+                "pageid": 43048,
+                "ns": 0,
+                "title": "Température"
+              },
+              {
+                "pageid": 43049,
+                "ns": 0,
+                "title": "Thermodynamique"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "urlPath": "/api/rest_v1/page/summary/Moteur"
+      },
+      "response": {
+        "status": 200,
+        "jsonBody": {
+          "pageid": 43029,
+          "title": "Moteur",
+          "type": "standard",
+          "extract": "Un moteur transforme une énergie en énergie mécanique.",
+          "content_urls": {
+            "desktop": {
+              "page": "https://fr.wikipedia.org/wiki/Moteur"
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "urlPath": "/api/rest_v1/page/summary/Combustion"
+      },
+      "response": {
+        "status": 200,
+        "jsonBody": {
+          "pageid": 43030,
+          "title": "Combustion",
+          "type": "standard",
+          "extract": "La combustion libère de la chaleur par réaction chimique.",
+          "content_urls": {
+            "desktop": {
+              "page": "https://fr.wikipedia.org/wiki/Combustion"
+            }
+          }
+        }
+      }
+    }
+  ]
+}
