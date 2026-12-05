@@ -51,7 +51,6 @@ const cy = cytoscape({
 // ---------- Messages ----------
 
 let statusTimer;
-
 function showStatus(message, isError = false) {
 	const status = $('status');
 	status.textContent = message;
@@ -61,8 +60,62 @@ function showStatus(message, isError = false) {
 	statusTimer = setTimeout(() => (status.hidden = true), isError ? 6000 : 2500);
 }
 
+function getErrorMessage(error) {
+    const code = error.code?.toUpperCase() ?? '';
+    switch (code) {
+        case 'NETWORK_ERROR':
+            return "Impossible de contacter le serveur Atlas. Vérifiez votre connexion Internet.";
+
+        case 'ARTICLE_NOT_FOUND':
+            return "Cet article Wikipédia n'existe pas ou n'est plus disponible.";
+
+        case 'INVALID_RESPONSE':
+            return "Le serveur a renvoyé une réponse invalide. Réessayez plus tard.";
+
+        case 'VALIDATION_ERROR':
+            return "La demande est invalide. Vérifiez les informations saisies.";
+
+        case 'RATE_LIMITED':
+            return "Trop de requêtes ont été effectuées. Patientez un instant avant de réessayer.";
+
+        case 'HTTP_ERROR':
+            if (error.status === 404) {
+                return "La ressource demandée est introuvable.";
+            }
+            if (error.status === 429) {
+                return "Trop de requêtes ont été effectuées. Réessayez dans un instant.";
+            }
+            if (error.status >= 500) {
+                return "Le serveur Atlas rencontre un problème. Réessayez plus tard.";
+            }
+            break;
+    }
+
+    if (error.status >= 500) {
+        return "Le serveur Atlas rencontre un problème. Réessayez plus tard.";
+    }
+    return "Une erreur est survenue pendant la récupération des données. Veuillez réessayer.";
+}
+
 function showError(error) {
-	showStatus(error.message ?? 'Erreur inattendue.', true);
+    showStatus(getErrorMessage(error), true);
+    console.error('Erreur API :', error);
+}
+
+
+
+let loadingCount = 0;
+function showLoading(message = 'Chargement en cours...') {
+    loadingCount++;
+    $('loading-message').textContent = message;
+    $('loading').hidden = false;
+}
+
+function hideLoading() {
+    loadingCount = Math.max(0, loadingCount - 1);
+    if (loadingCount === 0) {
+        $('loading').hidden = true;
+    }
 }
 
 // ---------- Graphe ----------
@@ -249,6 +302,7 @@ function updateGraphInfo() {
 
 /** Nouvelle recherche : le graphe est remplacé. */
 async function startFrom(pageId) {
+    showLoading('Chargement de l’article Wikipédia...');
 	try {
 		const response = await api.links(pageId);
 		cy.elements().remove();
@@ -262,11 +316,14 @@ async function startFrom(pageId) {
 		showStatus(`${result.displayed} liens affichés, ` + `${result.omitted} liens masqués pour « ${response.article.title} ».`);
 	} catch (error) {
 		showError(error);
-	}
+	} finally {
+       hideLoading();
+    }
 }
 
 /** Exploration d'un nœud : ses liens s'ajoutent au graphe existant. */
 async function explore(pageId) {
+    showLoading('Exploration des liens de l’article...');
     try {
         const response = await api.links(pageId);
         currentLinksData = response;
@@ -279,6 +336,8 @@ async function explore(pageId) {
         selectNode(pageId);
     } catch (error) {
         showError(error);
+    } finally {
+      hideLoading();
     }
 }
 
@@ -314,6 +373,7 @@ async function openPanel(pageId) {
 	updateExploreButton(node);
 
 	try {
+	    showLoading('Chargement des informations de l’article...');
 		const summary = await api.summary(pageId);
 		if (panelPageId !== pageId) {
 			return; // l'utilisateur a cliqué sur un autre nœud entre-temps
@@ -331,9 +391,11 @@ async function openPanel(pageId) {
 			$('wikipedia-link').hidden = false;
 		}
 	} catch (error) {
-		$('panel-description').textContent = '';
+		$('panel-description').textContent = 'Impossible de charger les informations de cet article.';;
 		showError(error);
-	}
+	} finally {
+         hideLoading();
+    }
 }
 
 /** Le panneau change la largeur du graphe : Cytoscape doit le savoir pour recadrer. */
@@ -395,17 +457,23 @@ input.addEventListener('input', () => {
 });
 
 async function search(query, version) {
+    showLoading('Recherche sur Wikipédia...');
 	try {
 		const { results } = await api.search(query);
 		if (version !== searchVersion) {
 			return; // la saisie a changé ou les suggestions ont été fermées
 		}
 		renderSuggestions(results);
+		if (results.length === 0) {
+            showStatus(`Aucun article trouvé pour « ${query} ». Essayez un autre terme.`);
+        }
 	} catch (error) {
 		if (version === searchVersion) {
 			showError(error);
 		}
-	}
+	} finally {
+        hideLoading();
+    }
 }
 
 function renderSuggestions(results) {

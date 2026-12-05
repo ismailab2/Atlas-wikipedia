@@ -1,25 +1,51 @@
 // Appels au backend Atlas. Le navigateur ne parle qu'à notre API, jamais directement à Wikipédia (ADR-02).
 
 /** Erreur renvoyée par l'API, au format { code, message }. */
+
+/** Erreur renvoyée par l'API Atlas. */
 export class ApiError extends Error {
-	constructor(code, message) {
-		super(message);
-		this.code = code;
-	}
+    constructor(code, message, status = null) {
+        super(message);
+        this.name = 'ApiError';
+        this.code = code;
+        this.status = status;
+    }
 }
 
 async function request(url, options = {}) {
-	let response;
-	try {
-		response = await fetch(url, { headers: { Accept: 'application/json' }, ...options });
-	} catch {
-		throw new ApiError('NETWORK_ERROR', 'Le serveur Atlas ne répond pas.');
-	}
-	const body = await response.json().catch(() => null);
-	if (!response.ok) {
-		throw new ApiError(body?.code ?? 'INTERNAL_ERROR', body?.message ?? `Erreur ${response.status}`);
-	}
-	return body;
+    let response;
+
+    try {
+        response = await fetch(url, {
+            headers: { Accept: 'application/json' },
+            ...options
+        });
+    } catch {
+        throw new ApiError(
+            'NETWORK_ERROR',
+            'Le serveur Atlas ne répond pas.'
+        );
+    }
+
+    const body = await response.json().catch(() => null);
+
+    if (!response.ok) {
+        throw new ApiError(
+            body?.code ?? 'HTTP_ERROR',
+            body?.message ?? `Erreur HTTP ${response.status}`,
+            response.status
+        );
+    }
+
+    if (body === null) {
+        throw new ApiError(
+            'INVALID_RESPONSE',
+            'Le serveur a renvoyé une réponse invalide.',
+            response.status
+        );
+    }
+
+    return body;
 }
 
 function post(url, payload) {
