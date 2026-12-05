@@ -192,6 +192,9 @@ let graphVersion = 0;
 const LINKS_PER_STEP = 50;
 // Pour chaque article exploré, ses liens pas encore affichés.
 const hiddenLinks = new Map();
+// Pour chaque article exploré, les lots de liens ajoutés par « Voir plus », du plus ancien au plus récent :
+// « Voir moins » retire le dernier. Le premier lot, celui de l'exploration, n'y est pas : il reste affiché.
+const shownBatches = new Map();
 
 /**
  * Choisit les liens à afficher : tous ceux vers des articles déjà dans le graphe (ils relient les articles entre
@@ -442,6 +445,7 @@ async function startFrom(pageId) {
 		hideCommunities();
 		cy.elements().remove();
 		hiddenLinks.clear();
+		shownBatches.clear();
 		loadingPageIds.clear();
 		addLinks(response);
 		cy.getElementById(nodeId(response.article.pageId)).addClass('start');
@@ -523,7 +527,45 @@ async function explore(pageId) {
 function showMoreLinks(pageId) {
 	const remaining = hiddenLinks.get(pageId) ?? [];
 	const shown = addLinks({ article: { pageId, title: titleOf(pageId) }, links: remaining });
+	// Le lot affiché : les liens sortis de la réserve.
+	const stillHidden = new Set(hiddenLinks.get(pageId).map((link) => link.pageId));
+	const batch = remaining.filter((link) => !stillHidden.has(link.pageId));
+	shownBatches.set(pageId, [...(shownBatches.get(pageId) ?? []), batch]);
 	showStatus(linksAddedMessage(pageId, shown));
+	focusOnCluster(pageId);
+	refreshPanelButtons();
+	refreshAnalyses();
+}
+
+// Articles dont « Voir moins » garde le lien : ils ont pris un rôle depuis leur affichage (exploré, départ, chemin).
+const KEPT_NODES = '.explored, .start, .path, .route-from, .route-to';
+
+/**
+ * Retire le dernier lot de liens affiché par « Voir plus » pour cet article ; les liens retirés retournent en tête
+ * de la réserve, et un « Voir plus » les réaffiche. Le lien vers un article qui a pris un rôle ({@link KEPT_NODES},
+ * exploration en cours) reste affiché. Un nœud n'est retiré que s'il n'est plus relié à rien.
+ */
+function showFewerLinks(pageId) {
+	const batch = shownBatches.get(pageId)?.pop();
+	if (batch === undefined) {
+		return;
+	}
+	const removed = batch.filter((link) => {
+		const node = cy.getElementById(nodeId(link.pageId));
+		return !node.is(KEPT_NODES) && !loadingPageIds.has(link.pageId);
+	});
+	cy.batch(() => {
+		for (const link of removed) {
+			cy.getElementById(edgeId(pageId, link.pageId)).remove();
+			const node = cy.getElementById(nodeId(link.pageId));
+			if (node.connectedEdges().empty()) {
+				node.remove();
+			}
+		}
+	});
+	hiddenLinks.set(pageId, [...removed, ...(hiddenLinks.get(pageId) ?? [])]);
+	updateGraphInfo();
+	showStatus(removed.length > 1 ? `${formatCount(removed.length)} liens retirés.` : `${removed.length} lien retiré.`);
 	focusOnCluster(pageId);
 	refreshPanelButtons();
 	refreshAnalyses();
@@ -658,6 +700,13 @@ function refreshPanelButtons() {
 	moreButton.hidden = remaining === 0;
 	moreButton.textContent = `Voir ${Math.min(remaining, LINKS_PER_STEP)} liens de plus (${formatCount(remaining)} en réserve)`;
 
+	const lastBatch = shownBatches.get(panelPageId)?.at(-1);
+	const lessButton = $('less-button');
+	lessButton.hidden = lastBatch === undefined;
+	lessButton.textContent = lastBatch?.length === 1
+		? 'Retirer le dernier lien'
+		: `Retirer les ${formatCount(lastBatch?.length ?? 0)} derniers liens`;
+
 	// Un chemin part d'un article exploré : on ne connaît pas les liens des autres.
 	const fromButton = $('route-from-button');
 	fromButton.disabled = !explored;
@@ -666,6 +715,7 @@ function refreshPanelButtons() {
 
 $('explore-button').addEventListener('click', () => explore(panelPageId));
 $('more-button').addEventListener('click', () => showMoreLinks(panelPageId));
+$('less-button').addEventListener('click', () => showFewerLinks(panelPageId));
 $('panel-close').addEventListener('click', () => {
 	setPanelVisible(false);
 	cy.elements().unselect();
