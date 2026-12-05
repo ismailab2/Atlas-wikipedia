@@ -7,7 +7,18 @@ spring:
     hibernate:
       ddl-auto: validate
     open-in-view: false
+# Swagger UI et /v3/api-docs : pratiques en développement, à couper en production (ATLAS_API_DOCS=false).
+springdoc:
+  api-docs:
+    enabled: ${ATLAS_API_DOCS:true}
+  swagger-ui:
+    enabled: ${ATLAS_API_DOCS:true}
 atlas:
+  # Requêtes autorisées par minute et par adresse IP (voir RateLimitFilter).
+  rate-limit:
+    enabled: ${ATLAS_RATE_LIMIT_ENABLED:true}
+    requests-per-minute: ${ATLAS_RATE_LIMIT_REQUESTS:120}
+    links-per-minute: ${ATLAS_RATE_LIMIT_LINKS:30}
   wikipedia:
     base-url: ${WIKIPEDIA_BASE_URL:https://fr.wikipedia.org/w/api.php}
     rest-base-url: ${WIKIPEDIA_REST_BASE_URL:https://fr.wikipedia.org/api/rest_v1}

@@ -1,14 +1,26 @@
+/* Couleurs légères : fond bleu très pâle, un bleu franc pour l'action, des pastels pour les pastilles. */
 :root {
-	--bg: #f6f7f9;
+	--bg: #f7f9fc;
+	--sky: #eef4ff;
 	--surface: #ffffff;
-	--text: #1f2328;
-	--muted: #656d76;
-	--border: #d0d7de;
+	--text: #1b2333;
+	--muted: #5d6779;
+	--border: #e1e6ef;
+	--border-strong: #c9d2e0;
 	--accent: #2563eb;
-	--accent-soft: #dbeafe;
+	--accent-hover: #1d4ed8;
+	--accent-soft: #e8f0ff;
+	--mint: #e3f6ef;
+	--mint-text: #0f6e56;
+	--peach: #fdeee3;
+	--peach-text: #993c1d;
+	--lilac: #eeedfe;
+	--lilac-text: #3c3489;
 	--danger: #b42318;
 	--danger-soft: #fee4e2;
 	--warning-soft: #fef3c7;
+	--radius: 10px;
+	--shadow: 0 2px 10px rgb(16 24 40 / 0.06);
 }
 
 * {
@@ -35,17 +47,33 @@ body {
 
 button {
 	font: inherit;
+	color: inherit;
 	cursor: pointer;
-	border: 1px solid var(--border);
-	border-radius: 6px;
+	border: 1px solid var(--border-strong);
+	border-radius: var(--radius);
 	background: var(--surface);
-	padding: 6px 12px;
+	padding: 7px 14px;
+}
+
+button:hover:not(:disabled) {
+	border-color: var(--accent);
+}
+
+button:focus-visible,
+input:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
 }
 
 button.primary {
 	background: var(--accent);
 	border-color: var(--accent);
 	color: #fff;
+	font-weight: 600;
+}
+
+button.primary:hover:not(:disabled) {
+	background: var(--accent-hover);
 }
 
 button:disabled {
@@ -53,55 +81,122 @@ button:disabled {
 	opacity: 0.5;
 }
 
-/* Barre du haut et recherche */
+button[aria-pressed="true"] {
+	background: var(--accent-soft);
+	border-color: var(--accent);
+	color: var(--accent-hover);
+}
+
+/* Petit bouton rond, pour fermer ou effacer. */
+.icon-button {
+	display: inline-grid;
+	place-items: center;
+	width: 28px;
+	height: 28px;
+	padding: 0;
+	border: none;
+	border-radius: 50%;
+	background: transparent;
+	font-size: 18px;
+	line-height: 1;
+	color: var(--muted);
+}
+
+.icon-button:hover {
+	background: var(--bg);
+	color: var(--text);
+}
+
+/* Éléments flottants sur le graphe : pilules et cartes blanches. */
+.pill {
+	background: var(--surface);
+	border: 1px solid var(--border);
+	border-radius: 999px;
+	box-shadow: var(--shadow);
+}
+
+.card {
+	background: var(--surface);
+	border: 1px solid var(--border);
+	border-radius: 14px;
+	box-shadow: var(--shadow);
+}
+
+.muted {
+	margin: 0;
+	color: var(--muted);
+	font-size: 13px;
+}
+
+/* ---------- Barre du haut (vue graphe) ---------- */
+
 .topbar {
 	display: flex;
 	align-items: center;
-	gap: 24px;
-	padding: 12px 20px;
+	gap: 20px;
+	padding: 10px 20px;
 	background: var(--surface);
 	border-bottom: 1px solid var(--border);
 }
 
 .brand {
-	margin: 0;
-	font-size: 18px;
+	padding: 4px 8px;
+	border: none;
+	background: transparent;
+	font-size: 19px;
+	font-weight: 700;
+	letter-spacing: -0.01em;
 	white-space: nowrap;
+}
+
+.hero,
+.ideas,
+.steps {
+	display: none;
 }
 
 .search {
 	position: relative;
 	flex: 1;
-	max-width: 560px;
+	max-width: 480px;
 }
 
 .search input {
 	width: 100%;
-	padding: 8px 12px;
+	padding: 8px 16px;
 	font: inherit;
-	border: 1px solid var(--border);
-	border-radius: 6px;
+	color: inherit;
+	background: var(--surface);
+	border: 1px solid var(--border-strong);
+	border-radius: 999px;
+}
+
+.search input:focus {
+	border-color: var(--accent);
+	outline: none;
+	box-shadow: 0 0 0 4px var(--accent-soft);
 }
 
 .suggestions {
 	position: absolute;
-	top: calc(100% + 4px);
+	top: calc(100% + 6px);
 	left: 0;
 	right: 0;
 	z-index: 10;
 	margin: 0;
-	padding: 4px 0;
+	padding: 6px 0;
 	list-style: none;
-	max-height: min(320px, 50vh);
+	max-height: min(340px, 50vh);
 	overflow-y: auto;
 	background: var(--surface);
 	border: 1px solid var(--border);
-	border-radius: 6px;
-	box-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
+	border-radius: 14px;
+	box-shadow: 0 12px 32px rgb(16 24 40 / 0.12);
+	text-align: left;
 }
 
 .suggestions li {
-	padding: 6px 12px;
+	padding: 7px 16px;
 	overflow-wrap: anywhere;
 	cursor: pointer;
 }
@@ -120,13 +215,158 @@ button:disabled {
 }
 
 .suggestions .description,
-.suggestions .empty {
+.suggestions .empty,
+.suggestions .loading {
 	display: block;
 	color: var(--muted);
-	font-size: 13px;
+	font-size: 14px;
 }
 
-/* Graphe et panneau */
+.suggestions .empty,
+.suggestions .loading {
+	cursor: default;
+}
+
+/* « On cherche… » : petite roue avant le texte. */
+.suggestions .loading::before {
+	content: "";
+	display: inline-block;
+	width: 12px;
+	height: 12px;
+	margin-right: 10px;
+	vertical-align: -1px;
+	border: 2px solid var(--accent-soft);
+	border-top-color: var(--accent);
+	border-radius: 50%;
+	animation: spin 0.8s linear infinite;
+}
+
+/* ---------- Page d'accueil ---------- */
+
+body.home .layout {
+	display: none;
+}
+
+body.home .topbar {
+	position: relative;
+	flex: 1;
+	flex-direction: column;
+	justify-content: center;
+	gap: 0;
+	padding: 48px 20px;
+	background: var(--sky);
+	border-bottom: none;
+	text-align: center;
+}
+
+body.home .brand {
+	position: absolute;
+	top: 16px;
+	left: 20px;
+}
+
+body.home .hero,
+body.home .ideas {
+	display: block;
+}
+
+body.home .steps {
+	display: grid;
+}
+
+.hero {
+	max-width: 560px;
+	margin-bottom: 28px;
+}
+
+.eyebrow {
+	margin: 0 0 8px;
+	color: var(--accent-hover);
+	font-size: 14px;
+	font-weight: 600;
+}
+
+.hero h1 {
+	margin: 0 0 12px;
+	font-size: clamp(30px, 5vw, 44px);
+	line-height: 1.15;
+	letter-spacing: -0.02em;
+}
+
+.tagline {
+	margin: 0;
+	color: var(--muted);
+	font-size: 17px;
+}
+
+body.home .search {
+	flex: none;
+	width: 100%;
+	max-width: 560px;
+}
+
+body.home .search input {
+	padding: 15px 22px;
+	font-size: 17px;
+	border-color: var(--border);
+	box-shadow: var(--shadow);
+}
+
+.ideas {
+	margin: 16px 0 0;
+	color: var(--muted);
+	font-size: 14px;
+}
+
+.idea {
+	margin-left: 4px;
+	padding: 3px 12px;
+	border: none;
+	border-radius: 999px;
+	font-size: 14px;
+}
+
+.idea.mint {
+	background: var(--mint);
+	color: var(--mint-text);
+}
+
+.idea.peach {
+	background: var(--peach);
+	color: var(--peach-text);
+}
+
+.idea.lilac {
+	background: var(--lilac);
+	color: var(--lilac-text);
+}
+
+.idea:hover:not(:disabled) {
+	border: none;
+	filter: brightness(0.96);
+}
+
+.steps {
+	grid-template-columns: repeat(3, minmax(0, 200px));
+	gap: 32px;
+	margin: 48px 0 0;
+	padding: 0;
+	list-style: none;
+	text-align: left;
+}
+
+.steps strong {
+	display: block;
+	margin-bottom: 4px;
+}
+
+.steps span {
+	color: var(--muted);
+	font-size: 14px;
+}
+
+/* ---------- Graphe ---------- */
+
 .layout {
 	display: flex;
 	flex: 1;
@@ -137,6 +377,7 @@ button:disabled {
 	position: relative;
 	flex: 1;
 	min-width: 0;
+	background: #f5f8fd;
 }
 
 .graph {
@@ -156,19 +397,237 @@ button:disabled {
 	pointer-events: none;
 }
 
+/* Chargement d'une nouvelle recherche : voile clair sur le graphe et indicateur au centre. */
+.graph-loading {
+	position: absolute;
+	inset: 0;
+	z-index: 5;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 14px;
+	background: rgb(245 248 253 / 0.88);
+	color: var(--muted);
+}
+
+.spinner {
+	width: 36px;
+	height: 36px;
+	border: 4px solid var(--accent-soft);
+	border-top-color: var(--accent);
+	border-radius: 50%;
+	animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.spinner,
+	.suggestions .loading::before {
+		animation-duration: 2.5s;
+	}
+}
+
 .graph-tools {
 	position: absolute;
 	left: 12px;
 	bottom: 12px;
 	display: flex;
 	align-items: center;
-	gap: 12px;
+	gap: 2px;
+	padding: 4px;
+}
+
+.graph-tools button {
+	padding: 5px 12px;
+	border: none;
+	border-radius: 999px;
+	background: transparent;
+	font-size: 14px;
+}
+
+.graph-tools button:hover:not(:disabled) {
+	background: var(--bg);
+}
+
+.graph-tools button[aria-pressed="true"] {
+	background: var(--accent-soft);
 }
 
 .graph-stats {
+	padding: 0 10px 0 6px;
+	color: var(--muted);
+	font-size: 13px;
+	white-space: nowrap;
+}
+
+/* Plus court chemin : pilule en haut du graphe. */
+.route {
+	position: absolute;
+	top: 12px;
+	left: 12px;
+	right: 12px;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 14px;
+	max-width: 720px;
+	padding: 6px 8px 6px 16px;
+	font-size: 14px;
+}
+
+/* La pilule du chemin laisse la place à la liste des communautés. */
+.route:has(~ .communities:not([hidden])) {
+	right: 304px;
+}
+
+.route-ends strong {
+	font-weight: 600;
+}
+
+.route-result {
+	flex: 1;
+	min-width: 180px;
+	color: var(--muted);
+	overflow-wrap: anywhere;
+}
+
+/* Communautés */
+.communities {
+	position: absolute;
+	top: 12px;
+	right: 12px;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	width: 280px;
+	/* laisse la place à la légende, en bas à droite */
+	max-height: calc(100% - 220px);
+	padding: 12px;
+}
+
+.card-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+}
+
+.community-list {
+	flex: 1;
+	min-height: 0;
+	margin: 0;
+	padding: 0;
+	overflow-y: auto;
+	list-style: none;
+}
+
+.community-list button {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	padding: 6px 8px;
+	border: none;
+	text-align: left;
+}
+
+.community-list button:hover:not(:disabled) {
+	background: var(--bg);
+}
+
+.community-list .swatch {
+	flex-shrink: 0;
+	width: 14px;
+	height: 14px;
+	border-radius: 50%;
+}
+
+.community-list .name {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.community-list .size {
+	color: var(--muted);
+	font-size: 13px;
+	white-space: nowrap;
+}
+
+/* Légende, affichée à la demande */
+.legend {
+	position: absolute;
+	right: 12px;
+	bottom: 12px;
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+	margin: 0;
+	padding: 10px 14px;
+	list-style: none;
 	color: var(--muted);
 	font-size: 13px;
 }
+
+.legend li {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+/* Les marques reprennent la forme des nœuds du graphe : des étiquettes arrondies. */
+.legend .mark {
+	display: inline-block;
+	flex-shrink: 0;
+	width: 20px;
+	height: 12px;
+	border: 1px solid #94a3b8;
+	border-radius: 4px;
+	background: #e2e8f0;
+}
+
+.legend .mark.explored {
+	border-color: #1d4ed8;
+	background: #2563eb;
+}
+
+.legend .mark.start {
+	border: 3px solid #f59e0b;
+	background: #2563eb;
+}
+
+.legend .mark.disambiguation {
+	border: 2px dashed #94a3b8;
+	background: #fff;
+}
+
+.legend .mark.link,
+.legend .mark.cross {
+	height: 2px;
+	border: none;
+	border-radius: 1px;
+	background: #94a3b8;
+}
+
+.legend .mark.cross {
+	background: #475569;
+}
+
+.legend .mark.path {
+	height: 4px;
+	border: none;
+	border-radius: 2px;
+	background: #f97316;
+}
+
+/* ---------- Panneau de détails ---------- */
 
 .panel {
 	position: relative;
@@ -182,92 +641,22 @@ button:disabled {
 
 .panel h2 {
 	margin: 0 32px 4px 0;
-	font-size: 20px;
+	font-size: 21px;
+	line-height: 1.25;
 }
 
 .panel-close {
 	position: absolute;
 	top: 12px;
 	right: 12px;
-	padding: 0 8px;
-	font-size: 20px;
-	line-height: 1.4;
-}
-
-#load-more-button {
-    padding: 10px 18px;
-    border: none;
-    border-radius: 6px;
-    background: #2563eb;
-    color: white;
-    cursor: pointer;
-    font-size: 14px;
-}
-
-#load-more-button:hover {
-    background: #1d4ed8;
-}
-
-#load-more-button[hidden] {
-    display: none;
-}
-
-.loading {
-    position: fixed;
-    z-index: 20;
-    left: 50%;
-    bottom: 75px;
-    transform: translateX(-50%);
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 12px 18px;
-    background: white;
-    color: #2563eb;
-    border: 1px solid #dbeafe;
-    border-radius: 8px;
-    box-shadow: 0 4px 15px rgb(0 0 0 / 0.12);
-    font-size: 14px;
-}
-
-.loading[hidden] {
-    display: none;
-}
-
-.spinner {
-    width: 18px;
-    height: 18px;
-    border: 3px solid #dbeafe;
-    border-top-color: #2563eb;
-    border-radius: 50%;
-    animation: spin 0.8s linear infinite;
-}
-
-@keyframes spin {
-    to {
-        transform: rotate(360deg);
-    }
-}
-
-#status {
-    padding: 10px;
-    margin: 8px 0;
-    border-radius: 6px;
-    background: #dcfce7;
-    color: #166534;
-}
-
-#status.error {
-    background: #fee2e2;
-    color: #991b1b;
 }
 
 .panel-image {
 	display: block;
 	max-width: 100%;
 	max-height: 200px;
-	margin-bottom: 12px;
-	border-radius: 6px;
+	margin-bottom: 14px;
+	border-radius: 12px;
 }
 
 .panel-description {
@@ -276,34 +665,73 @@ button:disabled {
 }
 
 .panel-warning {
-	padding: 8px 12px;
+	padding: 10px 12px;
 	background: var(--warning-soft);
-	border-radius: 6px;
+	border-radius: var(--radius);
+	font-size: 14px;
 }
 
 .panel-actions {
 	display: flex;
-	align-items: center;
-	gap: 16px;
-	margin-top: 16px;
+	flex-direction: column;
+	gap: 8px;
+	margin-top: 18px;
+}
+
+.panel-route {
+	display: flex;
+	gap: 8px;
+}
+
+.panel-route button {
+	flex: 1;
 }
 
 .panel-actions a {
-	color: var(--accent);
+	margin-top: 4px;
+	color: var(--accent-hover);
+	font-size: 14px;
 }
 
-/* Messages */
+/* ---------- Messages ---------- */
+
 .status {
 	position: fixed;
 	left: 50%;
 	bottom: 20px;
+	z-index: 20;
 	transform: translateX(-50%);
 	max-width: min(90vw, 560px);
-	padding: 10px 16px;
+	padding: 10px 18px;
 	background: var(--text);
 	color: #fff;
-	border-radius: 6px;
-	box-shadow: 0 8px 24px rgb(0 0 0 / 0.2);
+	border-radius: 999px;
+	box-shadow: 0 8px 24px rgb(16 24 40 / 0.2);
+	font-size: 14px;
+}
+
+/* Requête en cours : le message reste affiché, avec un point qui clignote. */
+.status.loading::before {
+	content: "";
+	display: inline-block;
+	width: 8px;
+	height: 8px;
+	margin-right: 10px;
+	border-radius: 50%;
+	background: #fff;
+	animation: pulse 1s ease-in-out infinite;
+}
+
+@keyframes pulse {
+	50% {
+		opacity: 0.2;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.status.loading::before {
+		animation: none;
+	}
 }
 
 .status.error {
@@ -312,12 +740,23 @@ button:disabled {
 	border: 1px solid var(--danger);
 }
 
+/* ---------- Petits écrans ---------- */
+
 @media (max-width: 760px) {
 	.topbar {
-		flex-direction: column;
-		align-items: stretch;
+		flex-wrap: wrap;
 		gap: 8px;
-		padding: 12px 16px;
+		padding: 10px 16px;
+	}
+
+	body.home .topbar {
+		padding: 72px 16px 40px;
+	}
+
+	.steps {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 16px;
+		margin-top: 32px;
 	}
 
 	.layout {
@@ -332,5 +771,15 @@ button:disabled {
 		width: 100%;
 		border-left: none;
 		border-top: 1px solid var(--border);
+	}
+
+	.route:has(~ .communities:not([hidden])) {
+		right: 12px;
+	}
+
+	.communities {
+		top: auto;
+		bottom: 64px;
+		max-height: 40%;
 	}
 }

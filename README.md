@@ -4,6 +4,17 @@ Explorer Wikipédia comme un graphe : chaque article est un nœud, chaque lien u
 L'application cherche un article, affiche les articles vers lesquels il pointe, permet d'explorer
 un nœud pour agrandir le graphe, et calcule des plus courts chemins et des communautés.
 
+## Fonctionnalités
+
+- **Recherche** avec suggestions pendant la saisie ; les redirections sont suivies (« USA » donne « États-Unis »).
+- **Graphe** d'un article : 50 articles cités par exploration, les autres à la demande (« Voir 50 liens de plus »).
+- **Exploration** : un double clic sur un article ajoute ses liens au graphe.
+- **Panneau de détails** : résumé, image et lien vers Wikipédia.
+- **Plus court chemin** entre deux articles explorés, surligné dans le graphe.
+- **Communautés** (Label Propagation) : les articles qui vont ensemble prennent la même couleur.
+- **Cache PostgreSQL** devant Wikipédia : un article déjà vu s'affiche sans appel à Wikipédia, et reste disponible
+  si Wikipédia ne répond pas.
+
 ## Prérequis
 
 - Java 25
@@ -12,11 +23,39 @@ un nœud pour agrandir le graphe, et calcule des plus courts chemins et des comm
 ## Lancer
 
 ```bash
-cp .env.example .env   # puis choisir un mot de passe
+cp .env.example .env   # puis choisir un vrai mot de passe
 docker compose up --build
 ```
 
+`--build` est indispensable : sans lui, Docker relance l'image construite la dernière fois, avec l'ancien code.
+
 L'application répond sur http://localhost:8080 et le contrat d'API sur http://localhost:8080/swagger-ui.html.
+
+### Démo sur un réseau local
+
+L'application est accessible depuis les autres appareils du même Wi-Fi, à l'adresse `http://<adresse du PC>:8080`
+(`hostname -I` donne l'adresse, la première de la liste). La base, elle, n'est jamais ouverte au réseau.
+Les Wi-Fi d'établissement isolent souvent les appareils entre eux : le partage de connexion d'un téléphone
+contourne ce blocage.
+
+### Configuration
+
+| Variable | Par défaut | Rôle |
+| -------- | ---------- | ---- |
+| `ATLAS_API_DOCS` | `true` | Swagger UI et `/v3/api-docs` ; `false` sur un serveur public |
+| `ATLAS_RATE_LIMIT_REQUESTS` | `120` | requêtes `/api/**` par minute et par adresse IP |
+| `ATLAS_RATE_LIMIT_LINKS` | `30` | requêtes de liens par minute et par adresse IP (elles déclenchent des appels à Wikipédia) |
+| `ATLAS_RATE_LIMIT_ENABLED` | `true` | coupe la limite, pour des tests de charge uniquement |
+| `WIKIPEDIA_USER_AGENT` | contact de l'équipe | identifiant envoyé à Wikipédia ; il doit contenir un moyen de contact |
+
+## Sécurité
+
+- Le serveur ne fait pas confiance au front : identifiants et tailles de listes validés (au plus 500 articles
+  explorés par requête), limite de requêtes par adresse IP (réponse 429).
+- En-têtes de sécurité sur toutes les réponses : Content-Security-Policy stricte, `nosniff`, interdiction d'afficher
+  le site dans une iframe, pas de `Referer` envoyé.
+- Les liens et images renvoyés au navigateur ne pointent que vers `https://*.wikipedia.org` ou `*.wikimedia.org`.
+- Tout le texte venant de Wikipédia est affiché comme du texte (`textContent`), jamais interprété comme du HTML.
 
 Pour développer depuis l'IDE, ne lancer que la base (`docker compose up db`) puis l'application :
 
@@ -46,9 +85,6 @@ est ignorée pour ne pas remplacer les suggestions de la saisie actuelle.
 Les flèches servent à parcourir cette liste, pas à changer d'article dans le graphe.
 
 La sélection transmet le `pageId` de l'article au chargement du graphe.
-**Limite actuelle :** les liens des articles utilisent encore des données de démonstration.
-Une suggestion réelle peut donc aboutir à une erreur `ARTICLE_NOT_FOUND` au chargement
-du graphe. La validation de ce parcours complet dépend de SCRUM-97 et SCRUM-98.
 
 ## API de suggestions
 

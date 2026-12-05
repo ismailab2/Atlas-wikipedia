@@ -138,6 +138,24 @@ class ArticleSummaryServiceTest {
     }
 
     @Test
+    void neRenvoieNiNEnregistreUnLienDangereux() {
+        articleVerifie(MOTEUR, "Moteur", false);
+        wikipedia.stubFor(get(urlEqualTo(SUMMARY_MOTEUR)).willReturn(okJson("""
+                { "type": "standard", "title": "Moteur", "extract": "Un moteur est une machine...",
+                  "thumbnail": { "source": "https://evil.example/piege.jpg" },
+                  "content_urls": { "desktop": { "page": "javascript:alert(1)" } } }""")));
+
+        SummaryResponse summary = service.getSummary(MOTEUR);
+
+        assertNull(summary.thumbnailUrl());
+        assertNull(summary.wikipediaUrl());
+        ArgumentCaptor<Article> saved = ArgumentCaptor.forClass(Article.class);
+        verify(articleRepository).save(saved.capture());
+        assertNull(saved.getValue().getThumbnailUrl());
+        assertNull(saved.getValue().getWikipediaUrl());
+    }
+
+    @Test
     void unArticleSansResumeEstAccepte() {
         articleVerifie(MOTEUR, "Moteur", false);
         wikipedia.stubFor(get(urlEqualTo(SUMMARY_MOTEUR)).willReturn(okJson("""

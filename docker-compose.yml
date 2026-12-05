@@ -3,8 +3,10 @@ services:
     image: postgres:16
     container_name: atlas-db
     env_file: .env
+    # Accessible depuis ce PC seulement (IDE, tests) : jamais depuis le réseau, même en démo sur un Wi-Fi partagé.
+    # L'application, elle, joint la base par le réseau interne de Docker.
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - atlas-data:/var/lib/postgresql/data
     healthcheck:
@@ -22,6 +24,8 @@ services:
       DB_URL: jdbc:postgresql://db:5432/${POSTGRES_DB}
       DB_USER: ${POSTGRES_USER}
       DB_PASSWORD: ${POSTGRES_PASSWORD}
+      # Swagger UI : true pour la démo, false sur un serveur public.
+      ATLAS_API_DOCS: ${ATLAS_API_DOCS:-true}
     ports:
       - "8080:8080"
 

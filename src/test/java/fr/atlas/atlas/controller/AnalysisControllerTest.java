@@ -1,5 +1,6 @@
 package fr.atlas.atlas.controller;
 
+import fr.atlas.atlas.dto.AnalysisLimits;
 import fr.atlas.atlas.dto.ArticleRef;
 import fr.atlas.atlas.dto.PathRequest;
 import fr.atlas.atlas.dto.PathResponse;
@@ -13,9 +14,12 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.LongStream;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -87,6 +91,35 @@ class AnalysisControllerTest {
 								{ "explored": [] }"""))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+	}
+
+	@Test
+	void tropDArticlesExplores400SansAppelerLeService() throws Exception {
+		String tooMany = LongStream.rangeClosed(1, AnalysisLimits.MAX_EXPLORED + 1)
+				.mapToObj(String::valueOf).collect(Collectors.joining(","));
+
+		mvc.perform(post("/api/analysis/communities").contentType(MediaType.APPLICATION_JSON)
+						.content("{ \"explored\": [" + tooMany + "] }"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+		mvc.perform(post("/api/analysis/path").contentType(MediaType.APPLICATION_JSON)
+						.content("{ \"from\": 1, \"to\": 2, \"explored\": [" + tooMany + "] }"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+		verifyNoInteractions(analysisService);
+	}
+
+	@Test
+	void identifiantNegatifOuNul400() throws Exception {
+		mvc.perform(post("/api/analysis/path").contentType(MediaType.APPLICATION_JSON)
+						.content("""
+								{ "from": -1, "to": 2, "explored": [43029] }"""))
+				.andExpect(status().isBadRequest());
+		mvc.perform(post("/api/analysis/communities").contentType(MediaType.APPLICATION_JSON)
+						.content("""
+								{ "explored": [43029, 0] }"""))
+				.andExpect(status().isBadRequest());
+		verifyNoInteractions(analysisService);
 	}
 
 	@Test
