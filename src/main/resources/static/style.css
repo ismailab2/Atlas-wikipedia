@@ -194,6 +194,24 @@ button:disabled {
 	line-height: 1.4;
 }
 
+#load-more-button {
+    padding: 10px 18px;
+    border: none;
+    border-radius: 6px;
+    background: #2563eb;
+    color: white;
+    cursor: pointer;
+    font-size: 14px;
+}
+
+#load-more-button:hover {
+    background: #1d4ed8;
+}
+
+#load-more-button[hidden] {
+    display: none;
+}
+
 .panel-image {
 	display: block;
 	max-width: 100%;
