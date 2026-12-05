@@ -83,25 +83,135 @@ function addNode(pageId, title, disambiguation) {
 	return node;
 }
 
-/** Ajoute un article exploré et ses liens ; pas de doublon de nœud ni d'arc. */
-function addLinks({ article, links }) {
-	cy.batch(() => {
-		addNode(article.pageId, article.title, false).addClass('explored');
-		for (const link of links) {
-			if (link.pageId === article.pageId) {
-				continue;
-			}
-			addNode(link.pageId, link.title, link.disambiguation);
-			const edgeId = `${article.pageId}->${link.pageId}`;
-			if (cy.getElementById(edgeId).empty()) {
-				cy.add({ group: 'edges', data: { id: edgeId, source: nodeId(article.pageId), target: nodeId(link.pageId) } });
-			}
-		}
-	});
-	cy.layout(layoutOptions()).run();
-	fitGraph();
-	updateGraphInfo();
+
+
+// Nombre maximum de liens affichés par article
+const MAX_LINKS_PER_ARTICLE = 50;
+
+let currentLinksData = null;
+let displayedLinkCount = 0;
+
+// Mémorise les liens affichés pour chaque article
+const articleLinksState = new Map();
+
+/** Ajoute les liens visibles d'un article au graphe. */
+function addLinks({ article, links }, count = MAX_LINKS_PER_ARTICLE) {
+    const visibleLinks = links.slice(0, count);
+    cy.batch(() => {
+        addNode(article.pageId, article.title, false).addClass('explored');
+        for (const link of visibleLinks) {
+            if (link.pageId === article.pageId) continue;
+            addNode(link.pageId, link.title, link.disambiguation);
+            const edgeId = `${article.pageId}->${link.pageId}`;
+            if (cy.getElementById(edgeId).empty()) {
+                cy.add({
+                    group: 'edges',
+                    data: {
+                        id: edgeId,
+                        source: nodeId(article.pageId),
+                        target: nodeId(link.pageId)
+                    }
+                });
+            }
+        }
+    });
+
+    cy.layout(layoutOptions()).run();
+    fitGraph();
+    updateGraphInfo();
+
+    return {
+        displayed: visibleLinks.filter(link => link.pageId !== article.pageId).length,
+        omitted: links.length - count
+    };
 }
+
+function updateLoadMoreButton(remaining) {
+    const button = $('load-more-button');
+    if (!button) return;
+
+    button.hidden = remaining <= 0;
+    button.textContent = `Voir plus (${remaining} restants)`;
+}
+
+function updateLoadLessButton() {
+    const button = $('load-less-button');
+    if (!button) return;
+
+    button.hidden = displayedLinkCount <= MAX_LINKS_PER_ARTICLE;
+}
+
+/** Affiche 50 liens supplémentaires. */
+function loadMoreLinks() {
+    if (!currentLinksData) return;
+
+    const articleId = currentLinksData.article.pageId;
+    const previousCount = displayedLinkCount;
+    displayedLinkCount = Math.min(currentLinksData.links.length, displayedLinkCount + MAX_LINKS_PER_ARTICLE);
+    const result = addLinks(currentLinksData, displayedLinkCount);
+    articleLinksState.set(articleId, displayedLinkCount);
+    updateLoadMoreButton(result.omitted);
+    updateLoadLessButton();
+    showStatus(`${displayedLinkCount} liens affichés pour « ${currentLinksData.article.title} ».`);
+}
+
+/** Retire les 50 derniers liens de l'article courant. */
+function loadLessLinks() {
+    if (!currentLinksData) return;
+    const articleId = currentLinksData.article.pageId;
+    const oldLinks = currentLinksData.links.slice( 0, displayedLinkCount );
+    // Réduire le nombre de liens affichés
+    displayedLinkCount = Math.max(MAX_LINKS_PER_ARTICLE, displayedLinkCount - MAX_LINKS_PER_ARTICLE);
+    articleLinksState.set(articleId, displayedLinkCount);
+    const newLinks = currentLinksData.links.slice(0, displayedLinkCount);
+    const newLinkIds = new Set(newLinks.map(link => nodeId(link.pageId)));
+    cy.batch(() => {
+        cy.edges()
+            .filter(edge => edge.data('source') === nodeId(articleId))
+            .remove();
+        // Supprimer les sommets qui ne font plus partie des liens affichés
+        for (const link of oldLinks) {
+            if (link.pageId === articleId) continue;
+            const id = nodeId(link.pageId);
+            if (!newLinkIds.has(id)) {
+                const node = cy.getElementById(id);
+                // Ne supprimer que les sommets sans autre connexion
+                if (node.nonempty() && node.connectedEdges().length === 0) {
+                    node.remove();
+                }
+            }
+        }
+
+        // Recréer les arcs des liens conservés
+        for (const link of newLinks) {
+            if (link.pageId === articleId) continue;
+            const edgeId = `${articleId}->${link.pageId}`;
+            if (cy.getElementById(edgeId).empty()) {
+                cy.add({
+                    group: 'edges',
+                    data: {
+                        id: edgeId,
+                        source: nodeId(articleId),
+                        target: nodeId(link.pageId)
+                    }
+                });
+            }
+        }
+    });
+
+    // Recalculer la disposition
+    cy.layout(layoutOptions()).run();
+    fitGraph();
+    updateGraphInfo();
+    const remaining = currentLinksData.links.length - displayedLinkCount;
+    updateLoadMoreButton(remaining);
+    updateLoadLessButton();
+    showStatus(`${displayedLinkCount} liens affichés pour « ${currentLinksData.article.title} ».`);
+}
+
+// Événements des boutons
+$('load-more-button').addEventListener('click', loadMoreLinks);
+$('load-less-button').addEventListener('click', loadLessLinks);
 
 // cose place bien les nœuds, mais son temps de calcul explose (13 s pour 600 nœuds) et bloque la page :
 // au-delà de ce seuil, on les place en cercles, les articles explorés au centre.
@@ -142,8 +252,14 @@ async function startFrom(pageId) {
 	try {
 		const response = await api.links(pageId);
 		cy.elements().remove();
-		addLinks(response);
+		currentLinksData = response;
+        displayedLinkCount = Math.min(MAX_LINKS_PER_ARTICLE, response.links.length);
+        articleLinksState.clear();
+        const result = addLinks(response, displayedLinkCount);
+        updateLoadMoreButton(result.omitted);
+        updateLoadLessButton();
 		selectNode(response.article.pageId);
+		showStatus(`${result.displayed} liens affichés, ` + `${result.omitted} liens masqués pour « ${response.article.title} ».`);
 	} catch (error) {
 		showError(error);
 	}
@@ -151,14 +267,19 @@ async function startFrom(pageId) {
 
 /** Exploration d'un nœud : ses liens s'ajoutent au graphe existant. */
 async function explore(pageId) {
-	try {
-		const response = await api.links(pageId);
-		addLinks(response);
-		showStatus(`${response.totalLinks} liens ajoutés pour « ${response.article.title} ».`);
-		selectNode(pageId);
-	} catch (error) {
-		showError(error);
-	}
+    try {
+        const response = await api.links(pageId);
+        currentLinksData = response;
+        displayedLinkCount = Math.min(MAX_LINKS_PER_ARTICLE, response.links.length);
+        const result = addLinks(response, displayedLinkCount);
+        articleLinksState.set(response.article.pageId, displayedLinkCount);
+        updateLoadMoreButton(result.omitted);
+        updateLoadLessButton();
+        showStatus(`${result.displayed} liens affichés sur ${response.totalLinks} pour « ${response.article.title} ».`);
+        selectNode(pageId);
+    } catch (error) {
+        showError(error);
+    }
 }
 
 function selectNode(pageId) {
