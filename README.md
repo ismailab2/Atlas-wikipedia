@@ -4,6 +4,17 @@ Explorer Wikipédia comme un graphe : chaque article est un nœud, chaque lien u
 L'application cherche un article, affiche les articles vers lesquels il pointe, permet d'explorer
 un nœud pour agrandir le graphe, et calcule des plus courts chemins et des communautés.
 
+## Fonctionnalités
+
+- **Recherche** avec suggestions pendant la saisie ; les redirections sont suivies (« USA » donne « États-Unis »).
+- **Graphe** d'un article : 50 articles cités par exploration, les autres à la demande (« Voir 50 liens de plus »).
+- **Exploration** : un double clic sur un article ajoute ses liens au graphe.
+- **Panneau de détails** : résumé, image et lien vers Wikipédia.
+- **Plus court chemin** entre deux articles explorés, surligné dans le graphe.
+- **Communautés** (Label Propagation) : les articles qui vont ensemble prennent la même couleur.
+- **Cache PostgreSQL** devant Wikipédia : un article déjà vu s'affiche sans appel à Wikipédia, et reste disponible
+  si Wikipédia ne répond pas.
+
 ## Prérequis
 
 - Java 25
@@ -12,11 +23,39 @@ un nœud pour agrandir le graphe, et calcule des plus courts chemins et des comm
 ## Lancer
 
 ```bash
-cp .env.example .env   # puis choisir un mot de passe
+cp .env.example .env   # puis choisir un vrai mot de passe
 docker compose up --build
 ```
 
+`--build` est indispensable : sans lui, Docker relance l'image construite la dernière fois, avec l'ancien code.
+
 L'application répond sur http://localhost:8080 et le contrat d'API sur http://localhost:8080/swagger-ui.html.
+
+### Démo sur un réseau local
+
+L'application est accessible depuis les autres appareils du même Wi-Fi, à l'adresse `http://<adresse du PC>:8080`
+(`hostname -I` donne l'adresse, la première de la liste). La base, elle, n'est jamais ouverte au réseau.
+Les Wi-Fi d'établissement isolent souvent les appareils entre eux : le partage de connexion d'un téléphone
+contourne ce blocage.
+
+### Configuration
+
+| Variable | Par défaut | Rôle |
+| -------- | ---------- | ---- |
+| `ATLAS_API_DOCS` | `true` | Swagger UI et `/v3/api-docs` ; `false` sur un serveur public |
+| `ATLAS_RATE_LIMIT_REQUESTS` | `120` | requêtes `/api/**` par minute et par adresse IP |
+| `ATLAS_RATE_LIMIT_LINKS` | `30` | requêtes de liens par minute et par adresse IP (elles déclenchent des appels à Wikipédia) |
+| `ATLAS_RATE_LIMIT_ENABLED` | `true` | coupe la limite, pour des tests de charge uniquement |
+| `WIKIPEDIA_USER_AGENT` | contact de l'équipe | identifiant envoyé à Wikipédia ; il doit contenir un moyen de contact |
+
+## Sécurité
+
+- Le serveur ne fait pas confiance au front : identifiants et tailles de listes validés (au plus 500 articles
+  explorés par requête), limite de requêtes par adresse IP (réponse 429).
+- En-têtes de sécurité sur toutes les réponses : Content-Security-Policy stricte, `nosniff`, interdiction d'afficher
+  le site dans une iframe, pas de `Referer` envoyé.
+- Les liens et images renvoyés au navigateur ne pointent que vers `https://*.wikipedia.org` ou `*.wikimedia.org`.
+- Tout le texte venant de Wikipédia est affiché comme du texte (`textContent`), jamais interprété comme du HTML.
 
 Pour développer depuis l'IDE, ne lancer que la base (`docker compose up db`) puis l'application :
 
@@ -92,21 +131,15 @@ avec un DOM et une API simulés. Ils ne remplacent pas la vérification du graph
 
 ### Tests de bout en bout avec Playwright
 
-**Branche de démonstration à relire avant intégration : `feature/tests-e2e-playwright`.**
-Elle part de `develop` au commit `4bd7905` et conserve son frontend.
-Le nouveau frontend de `feature/front-securite` n'est pas intégré : les sélecteurs, textes et parcours
-devront être adaptés et revérifiés après validation de cette approche avec le responsable de la CI.
-Cette branche ajoute les tests et modifie son propre `.gitlab-ci.yml` ; elle ne déploie pas le site.
-
-Points à relire côté CI : compatibilité avec le runner CREMI (Java 25, installation de Node et Chromium),
+Points de vigilance côté CI : compatibilité avec le runner CREMI (Java 25, installation de Node et Chromium),
 services PostgreSQL/WireMock isolés, transfert du JAR depuis `verify`, caches et rapports JUnit/HTML.
 Les bibliothèques Linux restent installées à chaque job et le bénéfice du cache navigateur est à mesurer.
 
 Ces tests pilotent un vrai Chromium : saisie, flèches du clavier, sélection, graphe et résumé.
 Ils vérifient aussi qu'une panne de Wikipédia affiche un message et laisse faire une nouvelle recherche.
-Un troisième parcours recherche « Moteur », clique sur « Combustion », puis sur « Explorer ce nœud » :
-le graphe passe de 13 articles / 12 liens à 21 articles / 22 liens, garde les liens de Moteur
-et ne duplique pas les articles communs. Le bouton devient « Déjà exploré ».
+Un troisième parcours recherche « Moteur », clique sur « Combustion », puis sur « Voir ses liens » :
+le graphe passe de 13 à 21 articles et de 12 à 22 liens, garde les liens de Moteur
+et ne duplique pas les articles communs. Le bouton devient « Liens affichés ».
 Le frontend, Spring Boot et PostgreSQL sont réels ; seule l'API externe Wikipédia est simulée
 avec WireMock pour avoir les mêmes réponses à chaque exécution, sans dépendre d'Internet.
 Les données sont définies dans `src/test/e2e/wikipedia.json` et `moteur.json` ; les parcours dans

@@ -149,8 +149,8 @@ public class CachedArticleService implements ArticleService {
 	 * </ul>
 	 *
 	 * @throws WikipediaUnavailableException si Wikipédia ne répond pas, renvoie une erreur MediaWiki, une réponse
-	 *                                       illisible, ou deux fois le même curseur de pagination (boucle infinie)
-	 * @throws IllegalStateException         si Wikipédia refuse la requête (4xx) : c'est alors un bug de notre côté
+	 *                                       illisible, ou deux fois le même curseur de pagination (boucle infinie),
+	 *                                       ou refuse la requête (4xx)
 	 */
 	private LinkSnapshot fetchLinks(long pageId) {
 		Map<Long, DiscoveredArticle> discovered = new LinkedHashMap<>();
@@ -202,12 +202,14 @@ public class CachedArticleService implements ArticleService {
 
 	/**
 	 * Lit le JSON d'une réponse MediaWiki réussie. MediaWiki peut signaler une erreur avec un statut 200 : le champ
-	 * {@code error} est donc vérifié aussi.
+	 * {@code error} est donc vérifié aussi. Un refus (4xx) est traité comme une indisponibilité : le cache prend le
+	 * relais s'il existe, et la cause reste dans les logs.
 	 */
 	private JsonNode parseSuccessfulResponse(ResponseEntity<String> response) {
 		HttpStatusCode status = response.getStatusCode();
 		if (!status.is2xxSuccessful()) {
-			throw new IllegalStateException("Requête refusée par Wikipédia : " + status);
+			throw new WikipediaUnavailableException(
+					new IllegalStateException("Requête refusée par Wikipédia : " + status));
 		}
 		try {
 			JsonNode root = objectMapper.readTree(response.getBody());
@@ -241,7 +243,8 @@ public class CachedArticleService implements ArticleService {
 	 *   <li>chaque article cité existe dans la table {@code article} (créé ou mis à jour) ;</li>
 	 *   <li>les liens de {@code source} sont exactement ceux du snapshot, sans lien vers elle-même ;</li>
 	 *   <li>chaque redirection dont la cible est connue est enregistrée ;</li>
-	 *   <li>la date de récupération des liens de {@code source} vaut maintenant.</li>
+	 *   <li>la date de récupération des liens de {@code source} vaut maintenant, en base et dans {@code source} ;</li>
+	 *   <li>les autres colonnes de l'article (résumé, titre) ne sont pas modifiées.</li>
 	 * </ul>
 	 */
 	private void synchronizeCache(Article source, LinkSnapshot snapshot) {
@@ -274,8 +277,13 @@ public class CachedArticleService implements ArticleService {
 		linkRepository.deleteAllBySourcePageId(source.getPageId());
 		linkRepository.insertIgnoringDuplicates(source.getPageId(), targets.stream()
 				.map(DiscoveredArticle::pageId).toList());
+		// L'article est relu ici : la copie lue avant l'appel à Wikipédia est ancienne, et l'enregistrer écraserait
+		// un résumé mis en cache entre-temps par une autre requête (le panneau s'ouvre pendant l'exploration).
+		Article current = articleRepository.findById(source.getPageId())
+				.orElseThrow(() -> new ArticleNotFoundException(source.getPageId()));
+		current.markLinksFetched(now);
+		articleRepository.saveAndFlush(current);
 		source.markLinksFetched(now);
-		articleRepository.saveAndFlush(source);
 	}
 
 	/**

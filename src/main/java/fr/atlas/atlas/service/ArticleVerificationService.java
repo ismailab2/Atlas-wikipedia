@@ -17,7 +17,7 @@ import fr.atlas.atlas.persistence.repository.RedirectRepository;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.http.HttpStatusCode;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -30,6 +30,9 @@ import java.util.function.Supplier;
  *
  * <p>Une identité en cache depuis moins de {@link #CACHE_TTL} est réutilisée sans appel à Wikipédia. Si Wikipédia
  * ne répond pas, une identité plus ancienne est acceptée.
+ *
+ * <p>Les appels à Wikipédia se font hors transaction : seule l'écriture en base est transactionnelle, pour ne pas
+ * bloquer une connexion à la base pendant l'appel.
  */
 @Service
 public class ArticleVerificationService {
@@ -47,13 +50,16 @@ public class ArticleVerificationService {
     private final ObjectMapper objectMapper;
     private final ArticleRepository articleRepository;
     private final RedirectRepository redirectRepository;
+    private final TransactionTemplate transactionTemplate;
 
     public ArticleVerificationService(WikipediaClient wikipediaClient, ObjectMapper objectMapper,
-                                      ArticleRepository articleRepository, RedirectRepository redirectRepository) {
+                                      ArticleRepository articleRepository, RedirectRepository redirectRepository,
+                                      TransactionTemplate transactionTemplate) {
         this.wikipediaClient = wikipediaClient;
         this.objectMapper = objectMapper;
         this.articleRepository = articleRepository;
         this.redirectRepository = redirectRepository;
+        this.transactionTemplate = transactionTemplate;
     }
 
     /**
@@ -72,7 +78,6 @@ public class ArticleVerificationService {
      * @throws ArticleNotFoundException      si l'article n'existe pas ou est invalide
      * @throws WikipediaUnavailableException si Wikipédia ne répond pas et que l'article n'est pas en cache
      */
-    @Transactional
     public WikiPage verify(long pageId) {
         Optional<Article> cached = articleRepository.findById(pageId);
         if (cached.filter(this::hasFreshArticleData).isPresent()) {
@@ -99,7 +104,6 @@ public class ArticleVerificationService {
      * @throws ArticleNotFoundException      si aucun article ne porte ce titre
      * @throws WikipediaUnavailableException si Wikipédia ne répond pas et que le titre n'est pas en cache
      */
-    @Transactional
     public WikiPage verifyTitle(String title) {
         if (title == null || title.isBlank() || title.contains("|")) {
             throw new InvalidRequestException("Titre d'article invalide : « " + title + " ».");
@@ -128,7 +132,6 @@ public class ArticleVerificationService {
      * @throws DisambiguationPageException si c'est une page d'homonymie
      * @throws ArticleNotFoundException    si l'article n'existe pas
      */
-    @Transactional
     public WikiPage requireExplorable(long pageId) {
         WikiPage article = verify(pageId);
         if (article.disambiguation()) {
@@ -178,34 +181,37 @@ public class ArticleVerificationService {
     /**
      * Enregistre l'article (création ou mise à jour) et fait pointer chaque redirection suivie vers lui.
      *
-     * <p>Postconditions : l'article est en base, et chaque titre de {@code redirects} redirige vers lui.
+     * <p>Postconditions : l'article est en base, et chaque titre de {@code redirects} redirige vers lui. Les deux
+     * sont écrits dans une même transaction.
      */
     private void remember(WikiPage article, JsonNode redirects) {
-        articleRepository.upsertAll(List.of(
-                new DiscoveredArticle(article.pageId(), article.title(), article.disambiguation())));
+        transactionTemplate.executeWithoutResult(status -> {
+            articleRepository.upsertAll(List.of(
+                    new DiscoveredArticle(article.pageId(), article.title(), article.disambiguation())));
 
-        Instant now = Instant.now();
-        for (JsonNode redirect : redirects) {
-            String from = redirect.path("from").asText();
-            Redirect saved = redirectRepository.findById(from)
-                    .orElseGet(() -> new Redirect(from, article.pageId(), now));
-            saved.redirectTo(article.pageId(), now);
-            redirectRepository.save(saved);
-        }
+            Instant now = Instant.now();
+            for (JsonNode redirect : redirects) {
+                String from = redirect.path("from").asText();
+                Redirect saved = redirectRepository.findById(from)
+                        .orElseGet(() -> new Redirect(from, article.pageId(), now));
+                saved.redirectTo(article.pageId(), now);
+                redirectRepository.save(saved);
+            }
+        });
     }
 
     /**
      * Appelle l'API MediaWiki et lit le JSON de la réponse. MediaWiki peut signaler une erreur avec un statut 200 :
      * le champ {@code error} est donc vérifié aussi.
      *
-     * @throws IllegalStateException         sur une réponse 4xx : c'est alors un bug de notre côté
-     * @throws WikipediaUnavailableException sur une erreur MediaWiki ou une réponse illisible
+     * @throws WikipediaUnavailableException sur un refus (4xx), une erreur MediaWiki ou une réponse illisible
      */
     private JsonNode fetch(String uri, Object... variables) {
         ResponseEntity<String> response = wikipediaClient.get(uri, variables);
         HttpStatusCode status = response.getStatusCode();
         if (!status.is2xxSuccessful()) {
-            throw new IllegalStateException("Requête refusée par Wikipédia : " + status);
+            throw new WikipediaUnavailableException(
+                    new IllegalStateException("Requête refusée par Wikipédia : " + status));
         }
         try {
             JsonNode root = objectMapper.readTree(response.getBody());

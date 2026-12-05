@@ -127,8 +127,8 @@ public class ArticleSummaryService {
         article.applySummary(
                 text(summary, "description"),
                 text(summary, "extract"),
-                text(summary.path("thumbnail"), "source"),
-                text(summary.path("content_urls").path("desktop"), "page"),
+                WikimediaUrls.safe(text(summary.path("thumbnail"), "source")),
+                WikimediaUrls.safe(text(summary.path("content_urls").path("desktop"), "page")),
                 parseInstant(text(summary, "timestamp")),
                 Instant.now());
         return toResponse(articleRepository.save(article), false);
@@ -138,8 +138,7 @@ public class ArticleSummaryService {
      * Appelle {@code page/summary} de l'API REST de Wikipédia.
      *
      * @return le JSON du résumé ; vide si Wikipédia répond 404
-     * @throws IllegalStateException         sur une autre réponse 4xx : c'est alors un bug de notre côté
-     * @throws WikipediaUnavailableException si la réponse est illisible
+     * @throws WikipediaUnavailableException sur une autre réponse 4xx ou une réponse illisible
      */
     private Optional<JsonNode> fetchSummary(String title) {
         ResponseEntity<String> response = wikipediaClient.get(summaryUrl, title);
@@ -148,7 +147,8 @@ public class ArticleSummaryService {
             return Optional.empty();
         }
         if (!status.is2xxSuccessful()) {
-            throw new IllegalStateException("Requête refusée par Wikipédia : " + status);
+            throw new WikipediaUnavailableException(
+                    new IllegalStateException("Requête refusée par Wikipédia : " + status));
         }
         try {
             return Optional.of(objectMapper.readTree(response.getBody()));
@@ -168,10 +168,11 @@ public class ArticleSummaryService {
                 || (article.getDescription() != null && !article.getDescription().isBlank());
     }
 
+    /** Les liens sont revérifiés à la sortie aussi : le cache peut contenir des valeurs écrites avant ce contrôle. */
     private static SummaryResponse toResponse(Article article, boolean fromCache) {
         return new SummaryResponse(article.getPageId(), article.getTitle(), article.getDescription(),
-                article.getExtract(), article.getThumbnailUrl(), article.getWikipediaUrl(),
-                article.isDisambiguation(), fromCache);
+                article.getExtract(), WikimediaUrls.safe(article.getThumbnailUrl()),
+                WikimediaUrls.safe(article.getWikipediaUrl()), article.isDisambiguation(), fromCache);
     }
 
     /** Valeur texte d'un champ, ou {@code null} s'il est absent ou vide. */

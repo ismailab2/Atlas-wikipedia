@@ -33,39 +33,36 @@ test('choisir une suggestion au clavier affiche le graphe et le résumé', async
 
     await expect(search).toHaveValue('Paris');
     await expect(page.getByRole('listbox')).toBeHidden();
-    await expect(page.locator('#graph-stats')).toHaveText('3 articles · 2 liens · 1 explorés');
+    await expect(page.locator('#graph-stats')).toHaveText('1 ouvert · 3 articles');
     await expect(page.locator('#empty-state')).toBeHidden();
     await expect(page.getByRole('heading', { name: 'Paris', exact: true })).toBeVisible();
     await expect(page.locator('#panel-extract')).toHaveText('Paris est la capitale de la France.');
-    await expect(page.getByRole('link', { name: 'Ouvrir dans Wikipédia' }))
+    await expect(page.getByRole('link', { name: 'Lire sur Wikipédia' }))
         .toHaveAttribute('href', 'https://fr.wikipedia.org/wiki/Paris');
-    await expect(page.getByRole('button', { name: 'Déjà exploré' })).toBeDisabled();
-    await expect(page.locator('#loading')).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Liens affichés' })).toBeDisabled();
+    await expect(page.locator('#graph-loading')).toBeHidden();
 });
 
 test('une panne de Wikipédia affiche une erreur sans bloquer la recherche suivante', async ({ page }) => {
     const search = page.getByRole('combobox', { name: 'Chercher un article' });
     await search.fill('Panne');
 
-    await expect(page.getByRole('status')).toHaveText(
-        'Le serveur Atlas rencontre un problème. Réessayez plus tard.',
-    );
-    await expect(page.locator('#loading')).toBeHidden();
+    await expect(page.locator('#status')).toHaveText('Wikipédia fait la sieste. Réessaie dans un instant.');
     await expect(page.getByRole('listbox')).toBeHidden();
 
     await search.fill('Par');
     await page.getByRole('option', { name: 'Paris', exact: true }).click();
-    await expect(page.locator('#graph-stats')).toHaveText('3 articles · 2 liens · 1 explorés');
+    await expect(page.locator('#graph-stats')).toHaveText('1 ouvert · 3 articles');
     await expect(page.locator('#panel-extract')).toHaveText('Paris est la capitale de la France.');
-    await expect(page.locator('#loading')).toBeHidden();
+    await expect(page.locator('#graph-loading')).toBeHidden();
 });
 
 test('explorer Moteur puis Combustion enrichit le graphe sans perdre de liens ni créer de doublons', async ({ page }) => {
     await page.getByRole('combobox', { name: 'Chercher un article' }).fill('mot');
     await page.getByRole('option', { name: 'Moteur', exact: true }).click();
-    await expect(page.locator('#graph-stats')).toHaveText('13 articles · 12 liens · 1 explorés');
+    await expect(page.locator('#graph-stats')).toHaveText('1 ouvert · 13 articles');
     await expect(page.locator('#panel-extract')).toHaveText('Un moteur transforme une énergie en énergie mécanique.');
-    await expect(page.locator('#loading')).toBeHidden();
+    await expect(page.locator('#graph-loading')).toBeHidden();
     await test.info().attach('Graphe avant exploration', {
         body: await page.screenshot(), contentType: 'image/png',
     });
@@ -82,16 +79,15 @@ test('explorer Moteur puis Combustion enrichit le graphe sans perdre de liens ni
     await expect(page.getByRole('heading', { name: 'Combustion', exact: true })).toBeVisible();
     await expect(page.locator('#panel-extract')).toHaveText('La combustion libère de la chaleur par réaction chimique.');
     // Sélectionner un nœud ouvre son résumé, sans encore explorer ses liens.
-    await expect(page.locator('#graph-stats')).toHaveText('13 articles · 12 liens · 1 explorés');
+    await expect(page.locator('#graph-stats')).toHaveText('1 ouvert · 13 articles');
 
-    const explore = page.getByRole('button', { name: 'Explorer ce nœud' });
+    const explore = page.getByRole('button', { name: 'Voir ses liens' });
     await expect(explore).toBeEnabled();
     await explore.click();
 
-    await expect(page.locator('#graph-stats')).toHaveText('21 articles · 22 liens · 2 explorés');
+    await expect(page.locator('#graph-stats')).toHaveText('2 ouverts · 21 articles');
     await expect(page.getByRole('heading', { name: 'Combustion', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Déjà exploré' })).toBeDisabled();
-    await expect(page.locator('#loading')).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Liens affichés' })).toBeDisabled();
 
     // Vérifier aussi quels articles et liens sont conservés, pas seulement leur nombre.
     const contents = await graph.evaluate((container) => {

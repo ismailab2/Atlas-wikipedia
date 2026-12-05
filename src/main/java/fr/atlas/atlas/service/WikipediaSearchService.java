@@ -74,14 +74,14 @@ public class WikipediaSearchService implements SearchService {
      * <p>Postconditions : au plus {@code limit} résultats ; les pages inexistantes, invalides ou sans identifiant
      * sont écartées.
      *
-     * @throws WikipediaUnavailableException sur une erreur MediaWiki
-     * @throws IllegalStateException         sur une réponse 4xx ou illisible : c'est alors un bug de notre côté
+     * @throws WikipediaUnavailableException sur un refus (4xx), une erreur MediaWiki ou une réponse illisible
      */
     private SearchResponse fetchResults(String uri, int limit, Object... uriVariables) {
         ResponseEntity<String> response = wikipediaClient.get(uri, uriVariables);
 
         if (!response.getStatusCode().is2xxSuccessful()) {
-            throw new IllegalStateException("Erreur HTTP Wikipédia : " + response.getStatusCode());
+            throw new WikipediaUnavailableException(
+                    new IllegalStateException("Requête refusée par Wikipédia : " + response.getStatusCode()));
         }
 
         try {
@@ -149,10 +149,7 @@ public class WikipediaSearchService implements SearchService {
             );
 
         } catch (JsonProcessingException exception) {
-            throw new IllegalStateException(
-                    "Impossible de lire la réponse de Wikipédia.",
-                    exception
-            );
+            throw new WikipediaUnavailableException(exception);
         }
     }
 }
