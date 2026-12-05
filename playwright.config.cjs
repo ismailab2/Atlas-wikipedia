@@ -24,7 +24,7 @@ module.exports = defineConfig({
     projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
     // En local, Compose lance Java 25. En CI, le JAR vient du job Maven « verify ».
     webServer: inCI ? {
-        command: 'java -jar target/atlas-*.jar',
+        command: 'java -jar target/e2e/atlas.jar',
         url: baseURL,
         reuseExistingServer: false,
         timeout: 90_000,

@@ -55,6 +55,9 @@ verify:
   script:
     # Tests, SpotBugs et JaCoCo (rapport + minimum de 80 % des lignes)
     - mvn -B verify
+    # Nom stable pour le JAR : expose_as n'accepte pas les chemins contenant un joker.
+    - mkdir -p target/e2e
+    - cp target/atlas-*.jar target/e2e/atlas.jar
     # Affiche le pourcentage de lignes couvertes, lu par GitLab grâce à « coverage »
     - |
       awk -F, 'NR>1 {m+=$8; c+=$9} END {printf "Couverture des lignes : %.1f %%\n", 100*c/(m+c)}' target/site/jacoco/jacoco.csv
@@ -65,7 +68,7 @@ verify:
     expose_as: "Rapport de couverture JaCoCo"
     paths:
       - target/site/jacoco/
-      - target/atlas-*.jar
+      - target/e2e/atlas.jar
     reports:
       junit: target/surefire-reports/TEST-*.xml
       # Lignes couvertes ou non, affichées dans l'onglet Changes de la Merge Request
