@@ -18,8 +18,12 @@ HELP.md
 .settings/
 .factorypath
 
-# Node (anciens exercices)
+# Node et rapports Playwright
 node_modules/
+.npm/
+.cache/
+playwright-report/
+test-results/
 
 # Archives et fichiers lourds (dumps Wikipédia)
 *.zip

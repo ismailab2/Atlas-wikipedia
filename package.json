@@ -1,0 +1,14 @@
+{
+  "name": "atlas-frontend-tests",
+  "private": true,
+  "scripts": {
+    "test": "node --test src/test/js/search.test.cjs",
+    "test:e2e": "playwright test",
+    "test:e2e:headed": "playwright test --headed",
+    "test:e2e:report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2"
+  },
+  "engines": { "node": ">=20" }
+}
