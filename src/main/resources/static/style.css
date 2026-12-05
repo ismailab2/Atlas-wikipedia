@@ -603,11 +603,6 @@ body.home .search input {
 	background: #2563eb;
 }
 
-.legend .mark.disambiguation {
-	border: 2px dashed #94a3b8;
-	background: #fff;
-}
-
 .legend .mark.link,
 .legend .mark.cross {
 	height: 2px;

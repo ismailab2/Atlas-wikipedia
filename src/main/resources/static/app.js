@@ -140,7 +140,7 @@ function showStatus(message, isError = false) {
 const ERROR_MESSAGES = {
 	WIKIPEDIA_UNAVAILABLE: 'Wikipédia fait la sieste. Réessaie dans un instant.',
 	ARTICLE_NOT_FOUND: 'Cet article n\'existe pas (ou plus) sur Wikipédia.',
-	DISAMBIGUATION_PAGE: 'Plusieurs sens pour ce mot. Choisis le bon parmi ses liens.',
+	DISAMBIGUATION_PAGE: 'Ce mot a plusieurs sens. Précise ta recherche, par exemple « Mercure (planète) ».',
 	NETWORK_ERROR: 'Impossible de joindre Atlas. Vérifie ta connexion.',
 	TOO_MANY_REQUESTS: 'Doucement, trop de clics d\'un coup. Réessaie dans une minute.',
 	INTERNAL_ERROR: 'Quelque chose s\'est mal passé de notre côté. Réessaie.',
@@ -419,9 +419,12 @@ function cancelGraphLoading() {
 	}
 }
 
-// Revenir à l'accueil abandonne le chargement en cours : sa réponse sera ignorée.
+// Revenir à l'accueil abandonne les chargements en cours : leurs réponses seront ignorées. L'ancien graphe peut
+// réapparaître (recherche sans résultat) : ses articles ne doivent pas rester marqués « en chargement ».
 $('home-link').addEventListener('click', () => {
 	graphVersion++;
+	loadingPageIds.clear();
+	refreshPanelButtons();
 	hideGraphLoading();
 	showHome(true);
 	$('search-input').focus();
@@ -854,6 +857,8 @@ async function showCommunities(withLoadingMessage = true) {
 			}))
 			// une communauté faite uniquement d'articles masqués n'a rien à montrer
 			.filter((community) => community.nodes.nonempty())
+			// classées et comptées sur ce qui est affiché, comme le reste de la liste
+			.sort((a, b) => b.nodes.length - a.nodes.length)
 			.map((community, index) => ({ ...community, color: communityColor(index) }));
 		colorCommunities(communities);
 		renderCommunityList(result.method, communities);
@@ -902,7 +907,8 @@ function renderCommunityList(method, communities) {
 		name.textContent = communityName(community);
 		const size = document.createElement('span');
 		size.className = 'size';
-		size.textContent = `${formatCount(community.pageIds.length)} articles`;
+		const shown = community.nodes.length;
+		size.textContent = shown > 1 ? `${formatCount(shown)} articles` : '1 article';
 		button.append(swatch, name, size);
 		button.addEventListener('click', () => focusCommunity(community));
 		item.append(button);
@@ -1015,7 +1021,9 @@ function renderSuggestions(results) {
 		title.textContent = result.title;
 		const description = document.createElement('span');
 		description.className = 'description';
-		description.textContent = result.description ?? '';
+		// une page d'homonymie ne s'ouvre pas : on prévient avant le clic
+		description.textContent = result.description
+			?? (result.disambiguation ? 'Plusieurs sens : précise ta recherche' : '');
 		item.append(title, description);
 		item.addEventListener('click', () => chooseSuggestion(result));
 		suggestions.append(item);
