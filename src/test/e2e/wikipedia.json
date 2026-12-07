@@ -1,0 +1,138 @@
+{
+  "mappings": [
+    {
+      "request": {
+        "method": "GET",
+        "urlPath": "/w/api.php",
+        "queryParameters": {
+          "generator": {
+            "equalTo": "prefixsearch"
+          },
+          "gpssearch": {
+            "equalTo": "Par"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "jsonBody": {
+          "query": {
+            "pages": {
+              "10": {
+                "pageid": 10,
+                "ns": 0,
+                "title": "Paris",
+                "index": 1
+              },
+              "20": {
+                "pageid": 20,
+                "ns": 0,
+                "title": "Parme",
+                "index": 2
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "urlPath": "/w/api.php",
+        "queryParameters": {
+          "generator": {
+            "equalTo": "prefixsearch"
+          },
+          "gpssearch": {
+            "equalTo": "Panne"
+          }
+        }
+      },
+      "response": {
+        "status": 503
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "urlPath": "/w/api.php",
+        "queryParameters": {
+          "pageids": {
+            "equalTo": "10"
+          },
+          "prop": {
+            "equalTo": "info|pageprops"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "jsonBody": {
+          "query": {
+            "pages": [
+              {
+                "pageid": 10,
+                "ns": 0,
+                "title": "Paris"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "urlPath": "/w/api.php",
+        "queryParameters": {
+          "pageids": {
+            "equalTo": "10"
+          },
+          "generator": {
+            "equalTo": "links"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "jsonBody": {
+          "query": {
+            "pages": [
+              {
+                "pageid": 30,
+                "ns": 0,
+                "title": "France"
+              },
+              {
+                "pageid": 40,
+                "ns": 0,
+                "title": "Seine"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "urlPath": "/api/rest_v1/page/summary/Paris"
+      },
+      "response": {
+        "status": 200,
+        "jsonBody": {
+          "pageid": 10,
+          "title": "Paris",
+          "type": "standard",
+          "description": "Capitale de la France",
+          "extract": "Paris est la capitale de la France.",
+          "content_urls": {
+            "desktop": {
+              "page": "https://fr.wikipedia.org/wiki/Paris"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

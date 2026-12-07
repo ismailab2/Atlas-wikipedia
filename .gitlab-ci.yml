@@ -1,39 +1,155 @@
+# Pipeline Atlas Wikipédia : compilation, tests, SpotBugs et couverture JaCoCo à chaque Merge Request.
+
 default:
-    tags:
-        - CREMI
+  tags:
+    - CREMI
+
+# Un seul pipeline par push : celui de la Merge Request s'il y en a une, sinon celui de la branche.
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+      when: never
+    - if: $CI_COMMIT_BRANCH
 
 stages:
   - test
+  - e2e
 
-test_anna:
-  stage: test
-  image: node:24-alpine
-  script:
-    - cd docker-ci-hello/anna
-    - npm ci
-    - npm test
+variables:
+  MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository"
+  ATLAS_TESTCONTAINERS_ENABLED: "false"
+  # ATLAS_DB_NAME, ATLAS_DB_USER et ATLAS_DB_PASSWORD sont définis dans GitLab (Settings > CI/CD > Variables).
+  DB_URL: "jdbc:postgresql://atlas-db:5432/$ATLAS_DB_NAME"
+  DB_USER: "$ATLAS_DB_USER"
+  DB_PASSWORD: "$ATLAS_DB_PASSWORD"
 
-test_clement:
+test_frontend:
   stage: test
-  image: node:24-alpine
+  image: node:22-alpine
   script:
-    - cd docker-ci-hello/clement
-    - npm ci
-    - npm test
+    - node --test src/test/js/search.test.cjs
 
-test_helio:
+verify:
   stage: test
-  image: node:24-alpine
+  image: maven:3.9-eclipse-temurin-25
+  services:
+    # Alias unique : « postgres » est résolu par le DNS de l'université vers son propre serveur
+    - name: postgres:16
+      alias: atlas-db
+      # Ce runner ne transmet pas les variables du projet aux services : on les passe explicitement.
+      variables:
+        POSTGRES_DB: $ATLAS_DB_NAME
+        POSTGRES_USER: $ATLAS_DB_USER
+        POSTGRES_PASSWORD: $ATLAS_DB_PASSWORD
+  cache:
+    key:
+      files:
+        - pom.xml
+    paths:
+      - .m2/repository
+  before_script:
+    # Attend que PostgreSQL accepte les connexions (60 s au maximum)
+    - |
+      bash -c 'for i in $(seq 1 30); do (echo > /dev/tcp/atlas-db/5432) 2>/dev/null && echo "PostgreSQL prêt" && exit 0; sleep 2; done; echo "PostgreSQL ne répond pas sur atlas-db:5432"; exit 1'
   script:
-    - cd docker-ci-hello/helio
-    - npm ci
-    - npm test
+    # Tests, SpotBugs et JaCoCo (rapport + minimum de 80 % des lignes)
+    - mvn -B verify
+    # Nom stable pour le JAR : expose_as n'accepte pas les chemins contenant un joker.
+    - mkdir -p target/e2e
+    - cp target/atlas-*.jar target/e2e/atlas.jar
+    # Affiche le pourcentage de lignes couvertes, lu par GitLab grâce à « coverage »
+    - |
+      awk -F, 'NR>1 {m+=$8; c+=$9} END {printf "Couverture des lignes : %.1f %%\n", 100*c/(m+c)}' target/site/jacoco/jacoco.csv
+  coverage: '/Couverture des lignes : (\d+\.\d+) %/'
+  artifacts:
+    when: always
+    # Lien vers le rapport HTML de JaCoCo dans la Merge Request
+    expose_as: "Rapport de couverture JaCoCo"
+    paths:
+      - target/site/jacoco/
+      - target/e2e/atlas.jar
+    reports:
+      junit: target/surefire-reports/TEST-*.xml
+      # Lignes couvertes ou non, affichées dans l'onglet Changes de la Merge Request
+      coverage_report:
+        coverage_format: jacoco
+        path: target/site/jacoco/jacoco.xml
 
-test_yi:
-  stage: test
-  image: node:24-alpine
+test_e2e:
+  stage: e2e
+  image: maven:3.9-eclipse-temurin-25
+  needs:
+    - job: verify
+      artifacts: true
+    - job: test_frontend
+      artifacts: false
+  variables:
+    # Identifiants de la base jetable du job, sans accès aux données du site.
+    DB_URL: jdbc:postgresql://atlas-e2e-db:5432/atlas_e2e
+    DB_USER: atlas_e2e
+    DB_PASSWORD: atlas_e2e
+    WIREMOCK_URL: http://atlas-e2e-wikipedia:8080
+    WIKIPEDIA_BASE_URL: http://atlas-e2e-wikipedia:8080/w/api.php
+    WIKIPEDIA_REST_BASE_URL: http://atlas-e2e-wikipedia:8080/api/rest_v1
+    WIKIPEDIA_MAX_RETRIES: "0"
+    NODE_VERSION: "22.23.5"
+    PLAYWRIGHT_BROWSERS_PATH: "$CI_PROJECT_DIR/.cache/ms-playwright"
+  cache:
+    - key: "node-linux-x64-$NODE_VERSION"
+      paths:
+        - .cache/node/
+    - key:
+        prefix: "npm-linux-x64-$NODE_VERSION"
+        files:
+          - package-lock.json
+      paths:
+        - .npm/
+    - key:
+        prefix: "playwright-noble-x64"
+        files:
+          - package-lock.json
+      paths:
+        - .cache/ms-playwright/
+  services:
+    - name: postgres:16
+      alias: atlas-e2e-db
+      variables:
+        POSTGRES_DB: atlas_e2e
+        POSTGRES_USER: atlas_e2e
+        POSTGRES_PASSWORD: atlas_e2e
+    - name: wiremock/wiremock:3.13.2
+      alias: atlas-e2e-wikipedia
+  before_script:
+    # L'image Maven fournit Java 25 ; on ajoute Node depuis sa distribution officielle.
+    - |
+      mkdir -p "$CI_PROJECT_DIR/.cache/node"
+      cd "$CI_PROJECT_DIR/.cache/node"
+      if [ ! -f "node-v${NODE_VERSION}-linux-x64.tar.gz" ]; then
+        curl --fail --silent --show-error --remote-name "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.gz"
+      fi
+      curl --fail --silent --show-error "https://nodejs.org/dist/v${NODE_VERSION}/SHASUMS256.txt" | grep " node-v${NODE_VERSION}-linux-x64.tar.gz$" | sha256sum --check -
+      tar -xzf "node-v${NODE_VERSION}-linux-x64.tar.gz" -C /usr/local --strip-components=1
+      cd "$CI_PROJECT_DIR"
+    # npm ci reconstruit node_modules à partir des archives en cache.
+    - npm ci --cache .npm --prefer-offline
+    # En CI, seul Chromium sans fenêtre est nécessaire ; les bibliothèques Linux restent à installer.
+    - npx playwright install --with-deps --only-shell chromium
+    - |
+      for i in $(seq 1 30); do
+        if (echo > /dev/tcp/atlas-e2e-db/5432) 2>/dev/null && curl --fail --silent "$WIREMOCK_URL/__admin/health"; then
+          break
+        fi
+        if [ "$i" = 30 ]; then echo "Services E2E indisponibles"; exit 1; fi
+        sleep 2
+      done
   script:
-    - cd docker-ci-hello/yi
-    - npm ci
-    - npm test
-    
+    - npm run test:e2e
+  artifacts:
+    when: always
+    expire_in: 1 week
+    paths:
+      - playwright-report/
+      - test-results/
+    reports:
+      junit: test-results/e2e.xml

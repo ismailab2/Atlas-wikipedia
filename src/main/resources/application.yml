@@ -1,0 +1,33 @@
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/atlas}
+    username: ${DB_USER:atlas}
+    password: ${DB_PASSWORD:atlas}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+# Swagger UI et /v3/api-docs : pratiques en développement, à couper en production (ATLAS_API_DOCS=false).
+springdoc:
+  api-docs:
+    enabled: ${ATLAS_API_DOCS:true}
+  swagger-ui:
+    enabled: ${ATLAS_API_DOCS:true}
+atlas:
+  # Requêtes autorisées par minute et par adresse IP (voir RateLimitFilter).
+  rate-limit:
+    enabled: ${ATLAS_RATE_LIMIT_ENABLED:true}
+    requests-per-minute: ${ATLAS_RATE_LIMIT_REQUESTS:120}
+    links-per-minute: ${ATLAS_RATE_LIMIT_LINKS:30}
+  wikipedia:
+    base-url: ${WIKIPEDIA_BASE_URL:https://fr.wikipedia.org/w/api.php}
+    rest-base-url: ${WIKIPEDIA_REST_BASE_URL:https://fr.wikipedia.org/api/rest_v1}
+    connect-timeout: ${WIKIPEDIA_CONNECT_TIMEOUT:3s}
+    read-timeout: ${WIKIPEDIA_READ_TIMEOUT:5s}
+    user-agent: "${WIKIPEDIA_USER_AGENT:Atlas/0.0.1 (said.toumert@etu.u-bordeaux.fr)}"
+
+    retry:
+      max-retries: ${WIKIPEDIA_MAX_RETRIES:2}
+      initial-delay: ${WIKIPEDIA_RETRY_INITIAL_DELAY:1s}
+      multiplier: ${WIKIPEDIA_RETRY_MULTIPLIER:2.0}
+      max-delay: ${WIKIPEDIA_RETRY_MAX_DELAY:10s}
